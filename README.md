@@ -44,8 +44,9 @@ to the TV over ADB. You do not install it by hand.
 5. Press **Restore all** at any time. The app runs `pm enable --user 0 <package>` for every package
    in the safe list that is off. The TV returns to its normal state.
 6. **Clean home screen**: press **Install Clean Home** to install the bundled home screen on the TV
-   and turn on its Home helper. Press **Remove Clean Home** to remove it and return to Amazon's home
-   screen.
+   and turn on its Home helper. You can rearrange the apps with the TV remote and send a private
+   backdrop photo from the tablet. Press **Remove Clean Home** to remove it and return to Amazon's
+   home screen.
 7. **DNS ad blocking (optional)**: press **Turn on DNS ad blocking** to set Private DNS on the TV to
    AdGuard DNS. Press **Turn off DNS ad blocking** to restore the previous DNS setting.
 
@@ -81,9 +82,19 @@ updates and others) are shown for information only. The app does not turn them o
 
 Clean Home is a simple home screen for the TV. It is one APK with two parts:
 
-- **Home screen**: a dark, uniform grid of cards. Every installed TV app with a launcher icon
-  appears in the grid, sorted by name, plus one **Settings** tile in the first position that opens
-  Fire TV Settings. Use the arrows to move, OK to open, Home to come back.
+- **Home screen**: free-floating app icons with no box around them, 7 apps per row, with each app
+  name below its icon. Every installed TV app with a launcher icon appears, plus one **Settings**
+  tile first by default that opens Fire TV Settings. The selected icon gets a small orange glow;
+  all other icons have no box. Use the arrows to move, OK to open, Home to come back.
+- **Your own order**: hold OK on an app until the hint says "Moving …". Use the arrows to move it
+  to a new place. Press OK to save, or Back to cancel. The order is saved on the TV. Apps that are
+  not in the saved order (for example a newly installed app) go at the end.
+- **Backdrop photo (optional)**: choose a photo on the tablet and press **Send photo to TV**. The
+  photo goes only to the TV's app folder
+  (`/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`) and Clean Home shows it behind
+  the apps with a dark layer so the names stay easy to read. The photo is not inside the APK and
+  never goes to GitHub. **Remove photo from TV** restores the plain dark background. Removing Clean
+  Home also removes the photo from the TV.
 - **Home helper** (an Accessibility service): when Amazon's home screen comes to the front, it opens
   Clean Home instead. The helper only watches the package `com.amazon.tv.launcher` and only reacts to
   the Amazon home screen activity, so Fire TV Settings and other screens stay open. It cannot read
@@ -226,14 +237,21 @@ Run this on the tablet after the install. The app is a debug build.
 9. **Rotation and background**: rotate the tablet while idle. The app starts disconnected and
    connects again when you press Connect. No crash.
 10. **Clean Home install**: press **Install Clean Home**. The status says Clean Home is installed and
-    turned on. The TV shows the Clean Home grid with a Settings tile first and all your apps in
-    uniform cards. No ads, banners or Sponsored rows.
+    turned on. The TV shows the Clean Home screen with free-floating app icons, 7 per row, names
+    below, and a Settings tile first. No boxes around icons, no ads, banners or Sponsored rows.
 11. **Clean Home use**: press Home on the TV remote from another app. Clean Home comes back. Press
     the Settings tile. Fire TV Settings stays open (it must not bounce back to Clean Home). Open a
     few apps with OK. Press Back inside Clean Home; it stays on Clean Home.
-12. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
-    the Home button opens Amazon's home screen again. Nothing else on the TV changed.
-13. **DNS ad blocking**: press **Turn on DNS ad blocking**. The status shows On. Open a browser or a
+12. **Reorder**: on an app, hold OK until the hint says "Moving …". Use the arrows to move it.
+    Press OK. Open another app and return with Home; the new order is still there. Hold OK on an
+    app, move it, then press Back; the order goes back to what it was.
+13. **Backdrop photo**: press **Choose photo**, pick a photo, then press **Send photo to TV**. The TV
+    opens Clean Home with the photo behind the apps and names still easy to read. Press **Remove
+    photo from TV**; the plain dark background returns. Send a photo again to test a second time.
+14. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
+    the Home button opens Amazon's home screen again. Nothing else on the TV changed. The backdrop
+    photo is gone with the app.
+15. **DNS ad blocking**: press **Turn on DNS ad blocking**. The status shows On. Open a browser or a
     few apps on the TV and check they still load. Press **Turn off DNS ad blocking**; the status shows
     Off and the TV still loads apps. If the TV has no internet after turning it on, the app turns it
     back off by itself.
@@ -241,10 +259,16 @@ Run this on the tablet after the install. The app is a debug build.
 ## Known limits
 
 - The tablet app connected and worked on a Toshiba Fire TV (`TOSHIBA_50C350LU`, Fire OS 7.7.1.8) in
-  version 1.0. Clean Home and DNS ad blocking are new in version 1.2 and have not yet been checked
-  on a physical TV. Use the checklist above.
+  version 1.0, and Clean Home 1.2 was seen working on the same TV. App reordering, the backdrop
+  photo and DNS ad blocking are new in version 1.4 and have not yet been checked on a physical TV.
+  Use the checklist above.
 - The Settings tile target (`MainSettingsActivity`) comes from reports for Fire OS 7 and needs a
   check on this TV.
+- The backdrop photo is pushed to the TV's app folder over ADB. If a TV refuses writes to that
+  folder, the tablet app shows an error and keeps the photo on the tablet.
+- The GitHub repository is public. The backdrop photo is not in the repository or the APK. If you
+  make the repository private later, the raw download link needs a GitHub login in the tablet
+  browser.
 - The ad package names can change with Fire OS updates. Packages that do not exist on the TV are
   skipped.
 - DNS blocking depends on AdGuard's public block list and on the TV model. It does not remove every

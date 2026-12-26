@@ -1,9 +1,11 @@
 package com.firetv.cleaner
 
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
@@ -11,6 +13,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -22,6 +25,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adb: AdbClient
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pickBackdrop =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) onBackdropPicked(uri)
+        }
 
     private lateinit var ipEdit: EditText
     private lateinit var connectButton: Button
@@ -45,6 +52,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dnsOnButton: Button
     private lateinit var dnsOffButton: Button
     private lateinit var dnsStatus: TextView
+    private lateinit var backdropPickButton: Button
+    private lateinit var backdropSendButton: Button
+    private lateinit var backdropRemoveButton: Button
+    private lateinit var backdropStatus: TextView
+    private lateinit var backdropFile: java.io.File
 
     private var connected = false
     private var busy = false
@@ -54,6 +66,8 @@ class MainActivity : AppCompatActivity() {
     private var dnsMode = ""
     private var dnsSpecifier = ""
     private var dnsSupported = false
+    private var backdropNote: String? = null
+    private var backdropNoteError = false
     private val selected = HashMap<String, Boolean>()
     private val safeBoxes = ArrayList<CheckBox>()
 
@@ -66,6 +80,9 @@ class MainActivity : AppCompatActivity() {
         const val KEY_DNS_ORIG_MODE = "dns_orig_mode"
         const val KEY_DNS_ORIG_SPEC = "dns_orig_spec"
         const val DNS_HOST = "dns.adguard-dns.com"
+        const val KEY_BACKDROP_NAME = "backdrop_name"
+        const val BACKDROP_DIR = "/sdcard/Android/data/com.firetv.cleanhome/files"
+        const val BACKDROP_NAME = "backdrop.jpg"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,6 +122,11 @@ class MainActivity : AppCompatActivity() {
         dnsOnButton = findViewById(R.id.dnsOnButton)
         dnsOffButton = findViewById(R.id.dnsOffButton)
         dnsStatus = findViewById(R.id.dnsStatus)
+        backdropPickButton = findViewById(R.id.backdropPickButton)
+        backdropSendButton = findViewById(R.id.backdropSendButton)
+        backdropRemoveButton = findViewById(R.id.backdropRemoveButton)
+        backdropStatus = findViewById(R.id.backdropStatus)
+        backdropFile = java.io.File(filesDir, "backdrop-selected.img")
 
         ipEdit.setText(prefs.getString(KEY_IP, ""))
         connectButton.setOnClickListener { if (connected) disconnect() else connect() }
@@ -114,6 +136,9 @@ class MainActivity : AppCompatActivity() {
         cleanRemoveButton.setOnClickListener { removeCleanHome() }
         dnsOnButton.setOnClickListener { enableDns() }
         dnsOffButton.setOnClickListener { disableDns() }
+        backdropPickButton.setOnClickListener { pickBackdrop.launch(arrayOf("image/*")) }
+        backdropSendButton.setOnClickListener { sendBackdrop() }
+        backdropRemoveButton.setOnClickListener { removeBackdrop() }
         updateUi()
     }
 
@@ -137,6 +162,10 @@ class MainActivity : AppCompatActivity() {
         restoreButton.isEnabled = connected && !busy
         cleanInstallButton.isEnabled = connected && !busy
         cleanRemoveButton.isEnabled = connected && !busy && cleanHomeInstalled
+        val hasPhoto = ::backdropFile.isInitialized && backdropFile.exists() && backdropFile.length() > 0L
+        backdropPickButton.isEnabled = connected && !busy
+        backdropSendButton.isEnabled = connected && !busy && cleanHomeInstalled && hasPhoto
+        backdropRemoveButton.isEnabled = connected && !busy && cleanHomeInstalled
         for (box in safeBoxes) {
             box.isEnabled = !busy && box.tag == true
         }
@@ -179,6 +208,8 @@ class MainActivity : AppCompatActivity() {
                     statusText.setTextColor(getColor(R.color.ok))
                     statusText.text = "Connected to $host:5555."
                     actionStatus.text = ""
+                    backdropNote = null
+                    backdropNoteError = false
                     buildPackageLists()
                     updateUi()
                 }
@@ -220,6 +251,9 @@ class MainActivity : AppCompatActivity() {
                 dnsSpecifier = ""
                 dnsSupported = false
                 dnsStatus.text = ""
+                backdropNote = null
+                backdropNoteError = false
+                backdropStatus.text = ""
                 statusText.text = "Not connected."
                 updateUi()
             }
@@ -329,6 +363,14 @@ class MainActivity : AppCompatActivity() {
             "Clean Home is installed on this TV. Press Home on the TV remote to open it."
         } else {
             "Clean Home is not installed on this TV."
+        }
+        val hasPhoto = backdropFile.exists() && backdropFile.length() > 0L
+        val photoName = prefs.getString(KEY_BACKDROP_NAME, "") ?: ""
+        backdropStatus.setTextColor(getColor(if (backdropNoteError) R.color.error else R.color.text_dim))
+        backdropStatus.text = backdropNote ?: if (hasPhoto) {
+            "Photo ready: $photoName. Press Send photo to TV."
+        } else {
+            "No photo chosen. Clean Home uses its plain dark background."
         }
     }
 
@@ -826,6 +868,148 @@ class MainActivity : AppCompatActivity() {
                         dnsStatus.text = "Could not turn off DNS ad blocking: $failure"
                     }
                 }
+            }
+        }
+    }
+
+    private fun onBackdropPicked(uri: Uri) {
+        if (busy) return
+        busy = true
+        backdropNote = "Reading the photo…"
+        backdropNoteError = false
+        updateUi()
+        executor.execute {
+            var error: String? = null
+            var name = "chosen photo"
+            try {
+                name = displayName(uri) ?: name
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Could not open the photo.")
+                input.use { src ->
+                    backdropFile.outputStream().use { dst -> src.copyTo(dst) }
+                }
+                if (backdropFile.length() <= 0L) {
+                    throw IllegalStateException("The photo file was empty.")
+                }
+                prefs.edit().putString(KEY_BACKDROP_NAME, name).apply()
+            } catch (e: Exception) {
+                error = e.message ?: e.javaClass.simpleName
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                busy = false
+                if (error != null) {
+                    backdropNote = "Could not read the photo: $error"
+                    backdropNoteError = true
+                } else {
+                    backdropNote = "Photo ready: $name. Press Send photo to TV."
+                    backdropNoteError = false
+                }
+                updateCleanHomeUi()
+                updateUi()
+            }
+        }
+    }
+
+    private fun displayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun sendBackdrop() {
+        if (busy || !connected || !cleanHomeInstalled) return
+        if (!backdropFile.exists() || backdropFile.length() <= 0L) return
+        busy = true
+        backdropNote = "Sending the photo to the TV…"
+        backdropNoteError = false
+        updateUi()
+        executor.execute {
+            var failure: String? = null
+            var lost: String? = null
+            try {
+                adb.shell("mkdir -p $BACKDROP_DIR")
+                adb.pushFile(backdropFile, "$BACKDROP_DIR/$BACKDROP_NAME")
+                val check = adb.shell("ls -l $BACKDROP_DIR/$BACKDROP_NAME").trim()
+                if (check.isEmpty() || check.contains("No such file", ignoreCase = true)) {
+                    throw IllegalStateException("The TV did not keep the photo file.")
+                }
+                adb.shell("am start -n $CLEAN_PACKAGE/.HomeActivity")
+            } catch (e: Exception) {
+                if (adb.isConnected) {
+                    failure = e.message ?: e.javaClass.simpleName
+                } else {
+                    lost = e.message ?: e.javaClass.simpleName
+                }
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                busy = false
+                when {
+                    lost != null -> {
+                        connected = false
+                        backdropNote = "Lost the connection to the TV: $lost\nPress Connect again to check."
+                        backdropNoteError = true
+                    }
+                    failure != null -> {
+                        backdropNote = "Could not send the photo to the TV: $failure"
+                        backdropNoteError = true
+                    }
+                    else -> {
+                        backdropNote = "Photo sent to the TV. Clean Home shows it behind the apps, with a dark layer so the names stay easy to read."
+                        backdropNoteError = false
+                    }
+                }
+                updateCleanHomeUi()
+                updateUi()
+            }
+        }
+    }
+
+    private fun removeBackdrop() {
+        if (busy || !connected || !cleanHomeInstalled) return
+        busy = true
+        backdropNote = "Removing the photo from the TV…"
+        backdropNoteError = false
+        updateUi()
+        executor.execute {
+            var failure: String? = null
+            var lost: String? = null
+            try {
+                adb.shell("rm -f $BACKDROP_DIR/$BACKDROP_NAME")
+                adb.shell("am start -n $CLEAN_PACKAGE/.HomeActivity")
+            } catch (e: Exception) {
+                if (adb.isConnected) {
+                    failure = e.message ?: e.javaClass.simpleName
+                } else {
+                    lost = e.message ?: e.javaClass.simpleName
+                }
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                busy = false
+                when {
+                    lost != null -> {
+                        connected = false
+                        backdropNote = "Lost the connection to the TV: $lost\nPress Connect again to check."
+                        backdropNoteError = true
+                    }
+                    failure != null -> {
+                        backdropNote = "Could not remove the photo from the TV: $failure"
+                        backdropNoteError = true
+                    }
+                    else -> {
+                        backdropNote = "Photo removed from the TV. Clean Home uses its plain dark background again."
+                        backdropNoteError = false
+                    }
+                }
+                updateCleanHomeUi()
+                updateUi()
             }
         }
     }
