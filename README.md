@@ -83,7 +83,8 @@ updates and others) are shown for information only. The app does not turn them o
 Clean Home is a simple home screen for the TV. It is one APK with two parts:
 
 - **Home screen**: 8 apps per row with each app name below its icon. There is no box around the
-  apps: only the app logo and its name. Logos are see-through (80%) and the dark layer over the
+  apps: only the app logo and its name. Logos are 68dp (52dp before, about 30% larger) and names are
+  15sp, so they are easier to read. Logos are see-through (80%) and the dark layer over the
   photo is light, so the backdrop photo shows through. The selected logo is bigger and solid. Every installed TV app with a launcher icon appears, plus a **Settings** tile (opens
   Fire TV Settings) and a **Profiles** tile (opens Fire TV profiles) first by default. Use the
   arrows to move, OK to open, Home to come back.
@@ -266,8 +267,9 @@ Run this on the tablet after the install. The app is a debug build.
 10. **Clean Home install**: press **Install Clean Home**. The status says Clean Home is installed and
     turned on (it also says if a profile user could not be turned on). If you already have Clean
     Home, press **Reinstall Clean Home** so the helper binds again with the new version. The TV
-    shows the Clean Home screen with 8 apps per row, names below, no boxes around the logos, logos
-    at 80% opacity, and Settings and Profiles tiles first. No ads, banners or Sponsored rows.
+    shows the Clean Home screen with 8 apps per row, names below, no boxes around the logos, larger
+    logos (30% bigger) and names, logos at 80% opacity, and Settings and Profiles tiles first. No
+    ads, banners or Sponsored rows.
 11. **Clean Home use**: press Home on the TV remote from another app. Clean Home comes back with
     little or no Amazon screen shown. Press the Settings tile. Fire TV Settings stays open (it must
     not bounce back to Clean Home). Open a few apps with OK. Press Back inside Clean Home; it stays

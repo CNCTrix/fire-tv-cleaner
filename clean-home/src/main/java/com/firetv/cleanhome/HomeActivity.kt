@@ -578,7 +578,7 @@ class HomeActivity : Activity() {
             val view = LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false)
             val density = parent.resources.displayMetrics.density
             val margin = (2 * density + 0.5f).toInt()
-            val height = (110 * density + 0.5f).toInt()
+            val height = (138 * density + 0.5f).toInt()
             view.layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 height
