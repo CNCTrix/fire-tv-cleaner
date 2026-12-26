@@ -15,7 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "fire-tv-apps"
-include(":camera-wall")
-include(":ha-panel")
 include(":fire-tv-cleaner")
 include(":clean-home")
