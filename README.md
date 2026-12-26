@@ -88,10 +88,12 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
   photo is light, so the backdrop photo shows through. The selected logo is bigger and solid. Every installed TV app with a launcher icon appears, plus a **Settings** tile (opens
   Fire TV Settings) and a **Profiles** tile (opens Fire TV profiles) first by default. Use the
   arrows to move, OK to open, Home to come back.
-- **Your own order**: hold OK on an app for about half a second until the hint says "Moving …".
-  Use the arrows to move it to a new place. Press OK to save, or Back to cancel. The order is saved
-  on the TV. Apps that are not in the saved order (for example a newly installed app) go at the
-  end.
+- **Your own order, for each profile**: hold OK on an app for about half a second until the hint
+  says "Moving …". Use the arrows to move it to a new place. Press OK to save, or Back to cancel.
+  Each Fire TV profile keeps its own order, so one profile can change it without moving apps for
+  the other profiles. Clean Home reads the profile name from the Fire TV profile picker and from
+  the profile button on Amazon's home screen, and stores the order under that name. Apps that are
+  not in the saved order (for example a newly installed app) go at the end.
 - **Profiles**: the **Profiles** tile first tries to open Fire TV's profile picker page directly.
   If Fire OS refuses (it protects that page), the tile pauses the Home helper, opens Amazon's
   home screen and the helper presses the profile button there (a button with "profile" in its
@@ -127,6 +129,10 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
   looks for the profile button on Amazon's home screen. It stores no screen content and the Clean
   Home app has no   INTERNET permission. Fire OS holds back a normal app start for about 5 seconds after Home, so
   the helper also starts Clean Home through an alarm, which is not held back.
+- **Per-profile order**: Fire TV adult profiles share one Android user, so they also share one
+  app storage. Clean Home tells them apart by the profile name that the Home helper reads from
+  the profile picker and Amazon's home screen. If a TV shows no profile name there, the profiles
+  share one order. Kids profiles are separate Android users and always keep their own order.
 - **Now playing listener** (optional, turned on by the tablet app): an Android notification
   listener. Clean Home uses it only to ask the system which media app is playing (its name and
   title). It does not read or keep notifications and has no INTERNET permission. The Stop button
@@ -302,15 +308,19 @@ Run this on the tablet after the install. The app is a debug build.
     Fire OS refuses, the profile button on Amazon's home screen is pressed for you). Pick another
     profile. Clean Home should come back with that profile. Do the same on a Kids profile if the
     TV allows Clean Home there.
-16. **Now playing**: open a music app and start a song, then press Home to come back to Clean
+16. **Per-profile order**: in profile A, move one app to a new place and press OK to save. Switch
+    to profile B with the Profiles tile. Profile B should show its own order (the default order
+    the first time). Move a different app in profile B. Switch back to profile A: its order must
+    be the same as before.
+17. **Now playing**: open a music app and start a song, then press Home to come back to Clean
     Home. A bar at the top shows the app logo and "Now playing: <app>". Press Up from the top row
     of apps to reach it. Press **Open** on **Stop** (Left/Right then OK). **Open** returns to the
     app. **Stop** stops the sound and closes its background work; the bar disappears. Check that
     the bar is gone when nothing is playing.
-17. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
+18. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
     the Home button opens Amazon's home screen again. Nothing else on the TV changed. The backdrop
     photo is gone with the app.
-18. **DNS ad blocking**: press **Turn on DNS ad blocking**. The status shows On. Open a browser or a
+19. **DNS ad blocking**: press **Turn on DNS ad blocking**. The status shows On. Open a browser or a
     few apps on the TV and check they still load. Press **Turn off DNS ad blocking**; the status shows
     Off and the TV still loads apps. If the TV has no internet after turning it on, the app turns it
     back off by itself.

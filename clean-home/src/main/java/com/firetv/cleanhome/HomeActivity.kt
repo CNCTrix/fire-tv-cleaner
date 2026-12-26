@@ -405,13 +405,40 @@ class HomeActivity : Activity() {
         dateView.text = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now)
     }
 
+    /**
+     * Each Fire TV profile gets its own app order. Adult Fire TV profiles share one Android user,
+     * so the order is stored under the profile name that the Home helper read from Fire TV.
+     */
+    private fun currentProfileKey(): String {
+        val raw = prefs.getString(KEY_PROFILE, "") ?: ""
+        return raw.trim().lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+    }
+
+    private fun orderPrefKey(): String {
+        val profile = currentProfileKey()
+        return if (profile.isEmpty()) KEY_ORDER else "$KEY_ORDER:$profile"
+    }
+
     private fun savedOrder(): List<String> {
-        val raw = prefs.getString(KEY_ORDER, null) ?: return emptyList()
+        val key = orderPrefKey()
+        var raw = prefs.getString(key, null)
+        // Keep the order saved before profiles had separate lists for the first profile seen.
+        if (raw == null && key != KEY_ORDER) {
+            val legacy = prefs.getString(KEY_ORDER, null)
+            if (legacy != null && !prefs.getBoolean(KEY_ORDER_MIGRATED, false)) {
+                prefs.edit()
+                    .putString(key, legacy)
+                    .putBoolean(KEY_ORDER_MIGRATED, true)
+                    .apply()
+                raw = legacy
+            }
+        }
+        if (raw == null) return emptyList()
         return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     private fun saveOrder(tiles: List<Tile>) {
-        prefs.edit().putString(KEY_ORDER, tiles.joinToString("\n") { it.id }).apply()
+        prefs.edit().putString(orderPrefKey(), tiles.joinToString("\n") { it.id }).apply()
     }
 
     private fun refreshTiles(focusId: String?) {
@@ -708,6 +735,8 @@ class HomeActivity : Activity() {
     private companion object {
         const val COLUMNS = 8
         const val KEY_ORDER = "tile_order"
+        const val KEY_PROFILE = "fire_tv_profile"
+        const val KEY_ORDER_MIGRATED = "tile_order_migrated"
         const val BACKDROP_NAME = "backdrop.jpg"
         const val LONG_PRESS_MS = 600L
         const val ICON_ALPHA_IDLE = 0.8f
