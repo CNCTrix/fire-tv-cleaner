@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Clean Home</string>
+    <string name="settings_tile">Settings</string>
+    <string name="watcher_label">Clean Home helper</string>
+    <string name="watcher_description">Opens Clean Home when the Amazon home screen appears. It does not read screen content and does not use the internet.</string>
+</resources>

@@ -3,6 +3,8 @@ package com.firetv.cleaner
 import android.content.Context
 import dadb.AdbKeyPair
 import dadb.Dadb
+import dadb.SyncResult
+import okio.source
 import java.io.File
 
 /**
@@ -64,6 +66,29 @@ class AdbClient(context: Context) {
             return opened.source.readUtf8()
                 .replace("\r\n", "\n")
                 .replace("\r", "\n")
+        }
+    }
+
+    /** Copies a local file to /data/local/tmp on the TV. */
+    fun pushFile(file: File, remotePath: String) {
+        val conn = dadb ?: throw IllegalStateException("Not connected")
+        val result = conn.push(file.source(), remotePath, 420, file.lastModified())
+        if (result is SyncResult.Failure) {
+            throw IllegalStateException("Could not copy the file to the TV: ${result.reason}")
+        }
+    }
+
+    /** Copies an APK to the TV and installs it with pm install -r. */
+    fun installApk(file: File, remotePath: String = "/data/local/tmp/clean-home.apk") {
+        pushFile(file, remotePath)
+        val output = shell("pm install -r $remotePath").trim()
+        try {
+            shell("rm -f $remotePath")
+        } catch (_: Exception) {
+        }
+        val lower = output.lowercase()
+        if (!lower.contains("success") || lower.contains("failure")) {
+            throw IllegalStateException("The TV refused the install: ${output.lines().lastOrNull { it.isNotBlank() } ?: "no answer"}")
         }
     }
 

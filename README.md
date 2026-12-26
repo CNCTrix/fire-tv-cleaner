@@ -1,11 +1,12 @@
 # Fire TV Cleaner
 
 A small Android app for a tablet or phone. It connects to your Fire TV over ADB on your own Wi-Fi
-and turns off Amazon ads, ad tracking and shopping prompts. No computer is needed, no root, and every
-change can be reversed.
+and turns off Amazon ads, ad tracking and shopping prompts. It can also install **Clean Home**, a
+simple no-ad home screen for the TV, and turn on optional **DNS ad blocking**. No computer is needed,
+no root, and every change can be reversed.
 
 - Kotlin and AndroidX only. No Google Play services, no Firebase, no ads, no analytics, no background
-  services.
+  services in the tablet app.
 - Minimum Android: 8.0 (API 26). Compile / target: API 36 (AGP 8.13.2, Gradle 8.13, Kotlin 2.2.20,
   JDK 17).
 - The ADB client is [dadb](https://github.com/mobile-dev-inc/dadb) 2.0.0 (Apache 2.0). The app talks
@@ -15,12 +16,17 @@ change can be reversed.
 ## Repository layout
 
 ```
-settings.gradle.kts             one Gradle project, module :fire-tv-cleaner
+settings.gradle.kts             one Gradle project, modules :fire-tv-cleaner and :clean-home
 build.gradle.kts                plugin versions
-fire-tv-cleaner/                app module (code, layout, icon)
-dist/fire-tv-cleaner-debug.apk  ready-to-install debug APK
+fire-tv-cleaner/                tablet app module (code, layout, icon, bundled clean-home.apk)
+clean-home/                     Clean Home TV home screen module (no INTERNET permission)
+dist/fire-tv-cleaner-debug.apk  ready-to-install tablet APK (includes Clean Home inside)
 DADB-LICENSE.txt                Apache 2.0 license of the dadb library
 ```
+
+`clean-home-debug.apk` is built from `:clean-home` and copied into
+`fire-tv-cleaner/src/main/assets/clean-home.apk` during the build. The tablet app pushes that APK
+to the TV over ADB. You do not install it by hand.
 
 ## What it does
 
@@ -37,10 +43,15 @@ DADB-LICENSE.txt                Apache 2.0 license of the dadb library
    that Amazon protects is reported as "Not turned off: … Amazon protects this package on your TV."
 5. Press **Restore all** at any time. The app runs `pm enable --user 0 <package>` for every package
    in the safe list that is off. The TV returns to its normal state.
+6. **Clean home screen**: press **Install Clean Home** to install the bundled home screen on the TV
+   and turn on its Home helper. Press **Remove Clean Home** to remove it and return to Amazon's home
+   screen.
+7. **DNS ad blocking (optional)**: press **Turn on DNS ad blocking** to set Private DNS on the TV to
+   AdGuard DNS. Press **Turn off DNS ad blocking** to restore the previous DNS setting.
 
-The app only disables packages for user 0 (`disable-user`). It never uninstalls them and it never
-touches the home screen, Settings, the Appstore, account services or system updates. A factory reset
-also brings every package back.
+The app only disables packages for user 0 (`disable-user`). It never uninstalls Amazon packages and
+it never touches the home screen package, Settings, the Appstore, account services or system
+updates. A factory reset also brings every package back.
 
 ### The safe list
 
@@ -66,7 +77,73 @@ also listed by other Fire OS 7 debloat lists):
 Other Amazon packages (Prime Video, Appstore, Silk, Amazon Music, Amazon Photos, Alexa, system
 updates and others) are shown for information only. The app does not turn them off.
 
-### Also do on the TV by hand
+## Clean Home (optional)
+
+Clean Home is a simple home screen for the TV. It is one APK with two parts:
+
+- **Home screen**: a dark, uniform grid of cards. Every installed TV app with a launcher icon
+  appears in the grid, sorted by name, plus one **Settings** tile in the first position that opens
+  Fire TV Settings. Use the arrows to move, OK to open, Home to come back.
+- **Home helper** (an Accessibility service): when Amazon's home screen comes to the front, it opens
+  Clean Home instead. The helper only watches the package `com.amazon.tv.launcher` and only reacts to
+  the Amazon home screen activity, so Fire TV Settings and other screens stay open. It cannot read
+  screen content and the Clean Home app has no INTERNET permission.
+
+When you press **Install Clean Home**, the tablet app:
+1. pushes `clean-home.apk` to `/data/local/tmp`, runs `pm install -r`, and deletes the temp file;
+2. appends `com.firetv.cleanhome/com.firetv.cleanhome.HomeWatcherService` to the existing
+   `settings get secure enabled_accessibility_services` value (other services stay in the list) and
+   sets `settings put secure accessibility_enabled 1`;
+3. opens Clean Home on the TV with `am start -n com.firetv.cleanhome/.HomeActivity`.
+
+When you press **Remove Clean Home**, the tablet app:
+1. removes only our service from `enabled_accessibility_services` (deletes the setting and turns
+   accessibility off when no service is left);
+2. runs `pm uninstall com.firetv.cleanhome`;
+3. sends the Home key so the TV shows Amazon's home screen again.
+
+What does **not** change: Amazon's home screen stays installed, all apps stay installed, and all
+packages stay as they are. Ads on the Amazon home screen are gone only while Clean Home opens
+instead. Nothing is disabled by Clean Home.
+
+Notes:
+- Fire OS 7 ignores the default-launcher setting. That is why Clean Home uses a Home helper. If the
+  helper is turned off, the Home button goes back to Amazon's home screen; Clean Home can then be
+  opened from the Amazon Apps row.
+- The Settings tile uses `com.amazon.tv.launcher/.ui.MainSettingsActivity`. If it does not open on
+  your model, use the Amazon home screen's Settings for now and report it.
+- On first use, if the TV shows an accessibility warning, it is the standard Android message for the
+  Home helper. Choose to keep it on.
+
+## DNS ad blocking (optional)
+
+DNS ad blocking turns on Android's **Private DNS** (DNS-over-TLS) on the TV and points it at AdGuard
+DNS:
+
+```
+settings put global private_dns_mode hostname
+settings put global private_dns_specifier dns.adguard-dns.com
+```
+
+AdGuard DNS blocks known ad and tracker domains. This works for apps and web pages on the whole TV,
+not only for the home screen. The tablet app saves the previous values on the TV before it changes
+them. **Turn off DNS ad blocking** puts the previous values back (or sets normal DNS if there were
+none).
+
+Good to know:
+- It needs Fire OS 7 or newer (Android 9 or newer). On Fire OS 6 the card says it is not available.
+- It does not change apps, packages or TV features.
+- Some ads come from the same servers as normal content and still load. Results differ by Fire TV
+  model. DNS blocking is not a full ad blocker.
+- Because every app on the TV uses this DNS, a rare app or service may stop loading if its domain is
+  on the block list. If something does not work, press **Turn off DNS ad blocking**. The TV goes back
+  to its normal DNS at once.
+- After you turn it on, the app runs a quick lookup test on the TV. If the TV cannot look up names,
+  the app turns the change back off and tells you.
+- Do not use this together with a VPN or another custom DNS without checking the TV still has
+  internet.
+
+## Also do on the TV by hand
 
 These are Amazon account and device settings, not Android settings, so ADB cannot change them:
 
@@ -77,16 +154,17 @@ These are Amazon account and device settings, not Android settings, so ADB canno
 
 ## What it cannot do
 
-- The Amazon home screen, its large banner and the "Sponsored" row stay. They are part of Fire OS.
-- Custom launchers can be installed, but the Home button still goes to Amazon's home screen on
-  Fire OS 7.6 and newer.
+- Amazon's home screen package stays on the TV. Clean Home covers it while installed; the Amazon home
+  screen comes back when you remove Clean Home or turn off the Home helper.
+- Addressable ads in third-party apps and in some Fire TV home banner slots may remain even with DNS
+  ad blocking. Results differ by model.
 - Some metrics and ad packages are protected and refuse to disable. The app reports them.
 - A Fire OS update can add new packages or turn some back on. Connect again and check the list.
 - A factory reset brings everything back.
 - New Fire TV sticks with **Vega OS** have no ADB and no sideloading. This app does not support them.
 
 If you want more ad blocking after this, add **AdGuard Home** on a ZimaOS NAS as the DNS server for
-your network and load a Fire TV blocklist. That blocks the ad and tracking domains that remain.
+your network and load a Fire TV blocklist.
 
 ## Install the debug APK
 
@@ -147,12 +225,29 @@ Run this on the tablet after the install. The app is a debug build.
    (the key is remembered). The list matches the real state on the TV.
 9. **Rotation and background**: rotate the tablet while idle. The app starts disconnected and
    connects again when you press Connect. No crash.
+10. **Clean Home install**: press **Install Clean Home**. The status says Clean Home is installed and
+    turned on. The TV shows the Clean Home grid with a Settings tile first and all your apps in
+    uniform cards. No ads, banners or Sponsored rows.
+11. **Clean Home use**: press Home on the TV remote from another app. Clean Home comes back. Press
+    the Settings tile. Fire TV Settings stays open (it must not bounce back to Clean Home). Open a
+    few apps with OK. Press Back inside Clean Home; it stays on Clean Home.
+12. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
+    the Home button opens Amazon's home screen again. Nothing else on the TV changed.
+13. **DNS ad blocking**: press **Turn on DNS ad blocking**. The status shows On. Open a browser or a
+    few apps on the TV and check they still load. Press **Turn off DNS ad blocking**; the status shows
+    Off and the TV still loads apps. If the TV has no internet after turning it on, the app turns it
+    back off by itself.
 
 ## Known limits
 
-- Not yet run on a physical Fire TV in this workspace. The package list and commands come from
-  published Fire OS 7 debloat tools; the app must be checked on the TV with the checklist above.
+- The tablet app connected and worked on a Toshiba Fire TV (`TOSHIBA_50C350LU`, Fire OS 7.7.1.8) in
+  version 1.0. Clean Home and DNS ad blocking are new in version 1.2 and have not yet been checked
+  on a physical TV. Use the checklist above.
+- The Settings tile target (`MainSettingsActivity`) comes from reports for Fire OS 7 and needs a
+  check on this TV.
 - The ad package names can change with Fire OS updates. Packages that do not exist on the TV are
   skipped.
+- DNS blocking depends on AdGuard's public block list and on the TV model. It does not remove every
+  ad.
 - Text in the app is English only.
 - The app is a debug APK, signed with the Android debug key.

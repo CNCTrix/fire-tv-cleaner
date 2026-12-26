@@ -37,17 +37,35 @@ class MainActivity : AppCompatActivity() {
     private lateinit var otherCard: View
     private lateinit var otherCount: TextView
     private lateinit var otherList: LinearLayout
+    private lateinit var cleanCard: View
+    private lateinit var cleanInstallButton: Button
+    private lateinit var cleanRemoveButton: Button
+    private lateinit var cleanStatus: TextView
+    private lateinit var dnsCard: View
+    private lateinit var dnsOnButton: Button
+    private lateinit var dnsOffButton: Button
+    private lateinit var dnsStatus: TextView
 
     private var connected = false
     private var busy = false
     private var onPackages: Set<String> = emptySet()
     private var offPackages: Set<String> = emptySet()
+    private var cleanHomeInstalled = false
+    private var dnsMode = ""
+    private var dnsSpecifier = ""
+    private var dnsSupported = false
     private val selected = HashMap<String, Boolean>()
     private val safeBoxes = ArrayList<CheckBox>()
 
     private companion object {
         const val PREFS = "fire_tv_cleaner"
         const val KEY_IP = "last_ip"
+        const val CLEAN_PACKAGE = "com.firetv.cleanhome"
+        const val CLEAN_SERVICE =
+            "com.firetv.cleanhome/com.firetv.cleanhome.HomeWatcherService"
+        const val KEY_DNS_ORIG_MODE = "dns_orig_mode"
+        const val KEY_DNS_ORIG_SPEC = "dns_orig_spec"
+        const val DNS_HOST = "dns.adguard-dns.com"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,11 +97,23 @@ class MainActivity : AppCompatActivity() {
         otherCard = findViewById(R.id.otherCard)
         otherCount = findViewById(R.id.otherCount)
         otherList = findViewById(R.id.otherList)
+        cleanCard = findViewById(R.id.cleanCard)
+        cleanInstallButton = findViewById(R.id.cleanInstallButton)
+        cleanRemoveButton = findViewById(R.id.cleanRemoveButton)
+        cleanStatus = findViewById(R.id.cleanStatus)
+        dnsCard = findViewById(R.id.dnsCard)
+        dnsOnButton = findViewById(R.id.dnsOnButton)
+        dnsOffButton = findViewById(R.id.dnsOffButton)
+        dnsStatus = findViewById(R.id.dnsStatus)
 
         ipEdit.setText(prefs.getString(KEY_IP, ""))
         connectButton.setOnClickListener { if (connected) disconnect() else connect() }
         offButton.setOnClickListener { turnOffSelected() }
         restoreButton.setOnClickListener { restoreAll() }
+        cleanInstallButton.setOnClickListener { installCleanHome() }
+        cleanRemoveButton.setOnClickListener { removeCleanHome() }
+        dnsOnButton.setOnClickListener { enableDns() }
+        dnsOffButton.setOnClickListener { disableDns() }
         updateUi()
     }
 
@@ -101,11 +131,16 @@ class MainActivity : AppCompatActivity() {
         actionsCard.visibility = if (connected) View.VISIBLE else View.GONE
         safeCard.visibility = if (connected) View.VISIBLE else View.GONE
         otherCard.visibility = if (connected) View.VISIBLE else View.GONE
+        cleanCard.visibility = if (connected) View.VISIBLE else View.GONE
+        dnsCard.visibility = if (connected) View.VISIBLE else View.GONE
         offButton.isEnabled = connected && !busy
         restoreButton.isEnabled = connected && !busy
+        cleanInstallButton.isEnabled = connected && !busy
+        cleanRemoveButton.isEnabled = connected && !busy && cleanHomeInstalled
         for (box in safeBoxes) {
             box.isEnabled = !busy && box.tag == true
         }
+        updateDnsUi()
     }
 
     private fun connect() {
@@ -128,6 +163,8 @@ class MainActivity : AppCompatActivity() {
                 adb.connect(host)
                 val info = readDeviceInfo()
                 val states = readPackageStates()
+                val dns = readDnsState()
+                val supportsDns = readDnsSupported()
                 mainHandler.post {
                     if (isFinishing || isDestroyed) return@post
                     connected = true
@@ -135,6 +172,9 @@ class MainActivity : AppCompatActivity() {
                     deviceText.text = info
                     onPackages = states.first
                     offPackages = states.second
+                    dnsMode = dns.first
+                    dnsSpecifier = dns.second
+                    dnsSupported = supportsDns
                     selected.clear()
                     statusText.setTextColor(getColor(R.color.ok))
                     statusText.text = "Connected to $host:5555."
@@ -176,6 +216,10 @@ class MainActivity : AppCompatActivity() {
                 otherList.removeAllViews()
                 actionStatus.text = ""
                 deviceText.text = ""
+                dnsMode = ""
+                dnsSpecifier = ""
+                dnsSupported = false
+                dnsStatus.text = ""
                 statusText.text = "Not connected."
                 updateUi()
             }
@@ -272,6 +316,19 @@ class MainActivity : AppCompatActivity() {
                 row.addView(detail)
                 otherList.addView(row)
             }
+        }
+        updateCleanHomeUi()
+        updateDnsUi()
+    }
+
+    private fun updateCleanHomeUi() {
+        cleanHomeInstalled = onPackages.contains(CLEAN_PACKAGE)
+        cleanInstallButton.text = if (cleanHomeInstalled) "Reinstall Clean Home" else "Install Clean Home"
+        cleanRemoveButton.isEnabled = connected && !busy && cleanHomeInstalled
+        cleanStatus.text = if (cleanHomeInstalled) {
+            "Clean Home is installed on this TV. Press Home on the TV remote to open it."
+        } else {
+            "Clean Home is not installed on this TV."
         }
     }
 
@@ -446,6 +503,339 @@ class MainActivity : AppCompatActivity() {
                 updateUi()
             }
         }
+    }
+
+    private fun installCleanHome() {
+        if (busy || !connected) return
+        busy = true
+        updateUi()
+        cleanStatus.setTextColor(getColor(R.color.text_dim))
+        cleanStatus.text = "Installing Clean Home on the TV…"
+        executor.execute {
+            var failure: String? = null
+            var lost: String? = null
+            try {
+                val apk = copyAssetToCache("clean-home.apk")
+                adb.installApk(apk)
+
+                // Turn on the Home helper, keeping any accessibility services that were already on.
+                var current = adb.shell("settings get secure enabled_accessibility_services").trim()
+                if (current.equals("null", ignoreCase = true)) current = ""
+                val parts = current.split(":").map { it.trim() }
+                    .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                val updated = if (CLEAN_SERVICE in parts) parts else parts + CLEAN_SERVICE
+                adb.shell("settings put secure enabled_accessibility_services ${updated.joinToString(":")}")
+                adb.shell("settings put secure accessibility_enabled 1")
+                adb.shell("am start -n com.firetv.cleanhome/.HomeActivity")
+
+                val states = readPackageStates()
+                onPackages = states.first
+                offPackages = states.second
+            } catch (e: Exception) {
+                if (adb.isConnected) {
+                    failure = e.message ?: e.javaClass.simpleName
+                } else {
+                    lost = e.message ?: e.javaClass.simpleName
+                }
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                busy = false
+                updateCleanHomeUi()
+                when {
+                    lost != null -> {
+                        connected = false
+                        cleanStatus.setTextColor(getColor(R.color.error))
+                        cleanStatus.text = "Lost the connection to the TV: $lost\nPress Connect again to check."
+                    }
+                    failure != null -> {
+                        cleanStatus.setTextColor(getColor(R.color.error))
+                        cleanStatus.text = "Could not install Clean Home: $failure"
+                    }
+                    else -> {
+                        cleanStatus.setTextColor(getColor(R.color.ok))
+                        cleanStatus.text = "Clean Home is installed and turned on.\n" +
+                            "Press Home on the TV remote. Arrows and OK work in the app grid; the Settings tile opens Fire TV Settings.\n" +
+                            "To go back to Amazon's home screen, press Remove Clean Home."
+                    }
+                }
+                updateUi()
+            }
+        }
+    }
+
+    private fun removeCleanHome() {
+        if (busy || !connected) return
+        busy = true
+        updateUi()
+        cleanStatus.setTextColor(getColor(R.color.text_dim))
+        cleanStatus.text = "Removing Clean Home…"
+        executor.execute {
+            var failure: String? = null
+            var lost: String? = null
+            try {
+                // Turn off only our Home helper. Leave any other accessibility services alone.
+                var current = adb.shell("settings get secure enabled_accessibility_services").trim()
+                if (current.equals("null", ignoreCase = true)) current = ""
+                val parts = current.split(":").map { it.trim() }
+                    .filter { it.isNotEmpty() && it != CLEAN_SERVICE }
+                if (parts.isEmpty()) {
+                    adb.shell("settings delete secure enabled_accessibility_services")
+                    adb.shell("settings put secure accessibility_enabled 0")
+                } else {
+                    adb.shell("settings put secure enabled_accessibility_services ${parts.joinToString(":")}")
+                }
+                adb.shell("pm uninstall $CLEAN_PACKAGE")
+                try {
+                    adb.shell("input keyevent 3")
+                } catch (_: Exception) {
+                }
+                val states = readPackageStates()
+                onPackages = states.first
+                offPackages = states.second
+            } catch (e: Exception) {
+                if (adb.isConnected) {
+                    failure = e.message ?: e.javaClass.simpleName
+                } else {
+                    lost = e.message ?: e.javaClass.simpleName
+                }
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                busy = false
+                selected.clear()
+                updateCleanHomeUi()
+                when {
+                    lost != null -> {
+                        connected = false
+                        cleanStatus.setTextColor(getColor(R.color.error))
+                        cleanStatus.text = "Lost the connection to the TV: $lost\nPress Connect again to check."
+                    }
+                    failure != null -> {
+                        cleanStatus.setTextColor(getColor(R.color.error))
+                        cleanStatus.text = "Could not remove Clean Home: $failure"
+                    }
+                    cleanHomeInstalled -> {
+                        cleanStatus.setTextColor(getColor(R.color.error))
+                        cleanStatus.text = "Clean Home is still on the TV. Press Remove Clean Home again."
+                    }
+                    else -> {
+                        cleanStatus.setTextColor(getColor(R.color.ok))
+                        cleanStatus.text = "Clean Home is removed. The Home button opens Amazon's home screen again."
+                    }
+                }
+                buildPackageLists()
+                updateUi()
+            }
+        }
+    }
+
+    private fun readDnsState(): Pair<String, String> {
+        val mode = adb.shell("settings get global private_dns_mode").trim()
+            .let { if (it.equals("null", ignoreCase = true)) "" else it }
+        val spec = adb.shell("settings get global private_dns_specifier").trim()
+            .let { if (it.equals("null", ignoreCase = true)) "" else it }
+        return mode to spec
+    }
+
+    private fun readDnsSupported(): Boolean {
+        val release = adb.shell("getprop ro.build.version.release").trim()
+        val major = release.substringBefore('.').toIntOrNull() ?: 0
+        if (major >= 9) return true
+        val fireOs = adb.shell("getprop ro.build.version.name").trim()
+        val fireMajor = Regex("Fire OS (\\d+)").find(fireOs)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        return fireMajor >= 7
+    }
+
+    private fun isOurDns(): Boolean = dnsMode == "hostname" && dnsSpecifier == DNS_HOST
+
+    private fun updateDnsUi() {
+        if (!::dnsCard.isInitialized) return
+        dnsOnButton.isEnabled = connected && !busy && dnsSupported && !isOurDns()
+        val canTurnOff = isOurDns() || (dnsMode == "hostname" && prefs.contains(KEY_DNS_ORIG_MODE))
+        dnsOffButton.isEnabled = connected && !busy && canTurnOff
+        if (!connected) {
+            dnsStatus.text = ""
+            return
+        }
+        if (!dnsSupported) {
+            dnsOnButton.isEnabled = false
+            dnsOffButton.isEnabled = false
+            dnsStatus.setTextColor(getColor(R.color.text_dim))
+            dnsStatus.text = "Not available on this TV. Private DNS needs Fire OS 7 or newer."
+            return
+        }
+        val on = isOurDns()
+        dnsStatus.setTextColor(getColor(if (on) R.color.ok else R.color.text_dim))
+        dnsStatus.text = when {
+            on -> "On. The TV uses AdGuard DNS, which blocks ad and tracker domains for the whole TV."
+            dnsMode == "hostname" && dnsSpecifier.isNotEmpty() ->
+                "Another Private DNS is set on the TV: $dnsSpecifier. Turn on to use AdGuard DNS instead."
+            else -> "Off. The TV uses normal DNS."
+        }
+    }
+
+    /** Only simple host names and modes are written into shell commands. */
+    private fun safeDnsValue(raw: String): String {
+        val value = raw.trim()
+        if (value.isEmpty() || value.equals("null", ignoreCase = true)) return ""
+        return if (value.matches(Regex("[A-Za-z0-9._-]{1,253}"))) value else ""
+    }
+
+    private fun restoreDns(origMode: String, origSpec: String) {
+        val mode = safeDnsValue(origMode)
+        val spec = safeDnsValue(origSpec)
+        if (mode.isEmpty()) {
+            adb.shell("settings delete global private_dns_mode")
+        } else {
+            adb.shell("settings put global private_dns_mode $mode")
+        }
+        if (spec.isEmpty()) {
+            adb.shell("settings delete global private_dns_specifier")
+        } else {
+            adb.shell("settings put global private_dns_specifier $spec")
+        }
+    }
+
+    private fun enableDns() {
+        if (busy || !connected || !dnsSupported) return
+        busy = true
+        updateUi()
+        dnsStatus.setTextColor(getColor(R.color.text_dim))
+        dnsStatus.text = "Turning on AdGuard DNS…"
+        executor.execute {
+            var failure: String? = null
+            var lost: String? = null
+            val originalMode = dnsMode
+            val originalSpec = dnsSpecifier
+            try {
+                prefs.edit()
+                    .putString(KEY_DNS_ORIG_MODE, originalMode)
+                    .putString(KEY_DNS_ORIG_SPEC, originalSpec)
+                    .apply()
+                adb.shell("settings put global private_dns_mode hostname")
+                adb.shell("settings put global private_dns_specifier $DNS_HOST")
+                val state = readDnsState()
+                if (state.first != "hostname" || state.second != DNS_HOST) {
+                    throw IllegalStateException("The TV did not accept the DNS setting.")
+                }
+                // Safety check: if the TV cannot look up a common name, turn it back off at once.
+                val ping = try {
+                    adb.shell("ping -c 1 -w 3 example.com")
+                } catch (_: Exception) {
+                    ""
+                }
+                val lower = ping.lowercase()
+                val dnsBroken = lower.contains("unknown host") ||
+                    lower.contains("bad address") ||
+                    lower.contains("no address associated") ||
+                    lower.contains("cannot resolve") ||
+                    lower.contains("name or service not known")
+                if (dnsBroken) {
+                    restoreDns(originalMode, originalSpec)
+                    prefs.edit().remove(KEY_DNS_ORIG_MODE).remove(KEY_DNS_ORIG_SPEC).apply()
+                    dnsMode = originalMode
+                    dnsSpecifier = originalSpec
+                    throw IllegalStateException(
+                        "The TV could not look up names with this DNS. It was turned back off."
+                    )
+                }
+                dnsMode = state.first
+                dnsSpecifier = state.second
+            } catch (e: Exception) {
+                if (adb.isConnected) {
+                    failure = e.message ?: e.javaClass.simpleName
+                    try {
+                        restoreDns(originalMode, originalSpec)
+                        prefs.edit().remove(KEY_DNS_ORIG_MODE).remove(KEY_DNS_ORIG_SPEC).apply()
+                        val state = readDnsState()
+                        dnsMode = state.first
+                        dnsSpecifier = state.second
+                    } catch (_: Exception) {
+                    }
+                } else {
+                    lost = e.message ?: e.javaClass.simpleName
+                }
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                busy = false
+                updateUi()
+                when {
+                    lost != null -> {
+                        connected = false
+                        dnsStatus.setTextColor(getColor(R.color.error))
+                        dnsStatus.text = "Lost the connection to the TV: $lost\nPress Connect again to check."
+                        updateUi()
+                    }
+                    failure != null -> {
+                        dnsStatus.setTextColor(getColor(R.color.error))
+                        dnsStatus.text = "Could not turn on DNS ad blocking: $failure"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun disableDns() {
+        if (busy || !connected) return
+        busy = true
+        updateUi()
+        dnsStatus.setTextColor(getColor(R.color.text_dim))
+        dnsStatus.text = "Turning off DNS ad blocking…"
+        executor.execute {
+            var failure: String? = null
+            var lost: String? = null
+            try {
+                val origMode = prefs.getString(KEY_DNS_ORIG_MODE, "") ?: ""
+                val origSpec = prefs.getString(KEY_DNS_ORIG_SPEC, "") ?: ""
+                restoreDns(origMode, origSpec)
+                val state = readDnsState()
+                if (state.first == "hostname" && state.second == DNS_HOST) {
+                    throw IllegalStateException("The TV did not accept the DNS change.")
+                }
+                dnsMode = state.first
+                dnsSpecifier = state.second
+                prefs.edit().remove(KEY_DNS_ORIG_MODE).remove(KEY_DNS_ORIG_SPEC).apply()
+            } catch (e: Exception) {
+                if (adb.isConnected) {
+                    failure = e.message ?: e.javaClass.simpleName
+                    try {
+                        val state = readDnsState()
+                        dnsMode = state.first
+                        dnsSpecifier = state.second
+                    } catch (_: Exception) {
+                    }
+                } else {
+                    lost = e.message ?: e.javaClass.simpleName
+                }
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                busy = false
+                updateUi()
+                when {
+                    lost != null -> {
+                        connected = false
+                        dnsStatus.setTextColor(getColor(R.color.error))
+                        dnsStatus.text = "Lost the connection to the TV: $lost\nPress Connect again to check."
+                        updateUi()
+                    }
+                    failure != null -> {
+                        dnsStatus.setTextColor(getColor(R.color.error))
+                        dnsStatus.text = "Could not turn off DNS ad blocking: $failure"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun copyAssetToCache(name: String): java.io.File {
+        val out = java.io.File(cacheDir, name)
+        assets.open(name).use { input ->
+            out.outputStream().use { output -> input.copyTo(output) }
+        }
+        return out
     }
 
     private fun shortReason(output: String): String {
