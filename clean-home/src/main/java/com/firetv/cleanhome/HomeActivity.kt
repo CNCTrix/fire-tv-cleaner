@@ -63,6 +63,19 @@ class HomeActivity : Activity() {
     private var movingIndex = -1
     private var orderBeforeMove: List<Tile>? = null
     private var swallowKeyUp = KeyEvent.KEYCODE_UNKNOWN
+    private var okLongFired = false
+
+    /** Starts move mode when OK is held down on a tile. */
+    private val okLongPress = Runnable {
+        if (movingIndex >= 0) return@Runnable
+        val tile = focusedTile() ?: return@Runnable
+        val pos = adapter.tiles.indexOf(tile)
+        grid.focusedChild?.isPressed = false
+        if (pos >= 0) {
+            okLongFired = true
+            startMove(pos)
+        }
+    }
 
     private val prefs by lazy { getSharedPreferences("clean_home", Context.MODE_PRIVATE) }
 
@@ -156,12 +169,15 @@ class HomeActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(clockTick)
+        handler.removeCallbacks(okLongPress)
+        okLongFired = false
         if (movingIndex >= 0) finishMove(false)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacks(clockTick)
+        handler.removeCallbacks(okLongPress)
     }
 
     @Deprecated("Back stays on the home screen so the app never closes by accident.")
@@ -170,15 +186,20 @@ class HomeActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val isOk = code == KeyEvent.KEYCODE_DPAD_CENTER ||
+            code == KeyEvent.KEYCODE_ENTER ||
+            code == KeyEvent.KEYCODE_NUMPAD_ENTER
+
+        // A key release that belongs to a key press we already handled (for example the OK
+        // release after saving a move) is dropped, so it does not open an app.
         if (swallowKeyUp != KeyEvent.KEYCODE_UNKNOWN && event.action == KeyEvent.ACTION_UP) {
-            if (event.keyCode == swallowKeyUp) {
-                swallowKeyUp = KeyEvent.KEYCODE_UNKNOWN
-                return true
-            }
+            val swallow = swallowKeyUp
             swallowKeyUp = KeyEvent.KEYCODE_UNKNOWN
+            if (code == swallow) return true
         }
+
         if (movingIndex >= 0) {
-            val code = event.keyCode
             if (event.action == KeyEvent.ACTION_DOWN) {
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -197,36 +218,52 @@ class HomeActivity : Activity() {
                         moveTile(movingIndex, movingIndex + COLUMNS)
                         return true
                     }
-                    KeyEvent.KEYCODE_DPAD_CENTER,
-                    KeyEvent.KEYCODE_ENTER,
-                    KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                        swallowKeyUp = code
-                        finishMove(true)
+                    KeyEvent.KEYCODE_BACK -> {
+                        if (event.repeatCount == 0) {
+                            swallowKeyUp = code
+                            finishMove(false)
+                        }
                         return true
                     }
-                    KeyEvent.KEYCODE_BACK -> {
-                        swallowKeyUp = code
-                        finishMove(false)
+                    else -> if (isOk) {
+                        // OK saves the new place. Key repeats from the held OK button are ignored.
+                        if (event.repeatCount == 0) {
+                            swallowKeyUp = code
+                            finishMove(true)
+                        }
                         return true
                     }
                 }
-            } else if (event.action == KeyEvent.ACTION_UP) {
-                if (isMoveKey(code)) return true
             }
-            if (code == KeyEvent.KEYCODE_BACK) return true
+            if (isOk || code == KeyEvent.KEYCODE_BACK) return true
+            return super.dispatchKeyEvent(event)
+        }
+
+        if (isOk) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount == 0) {
+                        okLongFired = false
+                        grid.focusedChild?.isPressed = true
+                        handler.postDelayed(okLongPress, LONG_PRESS_MS)
+                    }
+                    return true
+                }
+                KeyEvent.ACTION_UP -> {
+                    handler.removeCallbacks(okLongPress)
+                    grid.focusedChild?.isPressed = false
+                    if (okLongFired) {
+                        okLongFired = false
+                        return true
+                    }
+                    val tile = focusedTile()
+                    if (tile != null) open(tile)
+                    return true
+                }
+            }
+            return true
         }
         return super.dispatchKeyEvent(event)
-    }
-
-    private fun isMoveKey(code: Int): Boolean {
-        return code == KeyEvent.KEYCODE_DPAD_LEFT ||
-            code == KeyEvent.KEYCODE_DPAD_RIGHT ||
-            code == KeyEvent.KEYCODE_DPAD_UP ||
-            code == KeyEvent.KEYCODE_DPAD_DOWN ||
-            code == KeyEvent.KEYCODE_DPAD_CENTER ||
-            code == KeyEvent.KEYCODE_ENTER ||
-            code == KeyEvent.KEYCODE_NUMPAD_ENTER ||
-            code == KeyEvent.KEYCODE_BACK
     }
 
     private fun focusedTile(): Tile? {
@@ -262,6 +299,19 @@ class HomeActivity : Activity() {
                     "settings",
                     getString(R.string.settings_tile),
                     ContextCompat.getDrawable(this, R.drawable.ic_settings_tile)!!,
+                    intent
+                )
+            )
+        }
+
+        // Second tile by default: Fire TV Profiles. Amazon keeps its profile screen private, so
+        // this pauses the helper and opens Amazon's home screen, where the profile avatar is.
+        amazonHomeIntent()?.let { intent ->
+            tiles.add(
+                Tile(
+                    PROFILES_ID,
+                    getString(R.string.profiles_tile),
+                    ContextCompat.getDrawable(this, R.drawable.ic_profiles_tile)!!,
                     intent
                 )
             )
@@ -339,6 +389,10 @@ class HomeActivity : Activity() {
 
     private fun open(tile: Tile) {
         if (movingIndex >= 0) return
+        if (tile.id == PROFILES_ID) {
+            openProfiles()
+            return
+        }
         val intent = tile.intent ?: return
         try {
             startActivity(intent)
@@ -351,6 +405,63 @@ class HomeActivity : Activity() {
         }
     }
 
+    /**
+     * Stops the Home helper for a short time and opens Amazon's home screen. The profile avatar
+     * and profile menu live there. Pressing Home on that screen opens Clean Home again.
+     */
+    private fun openProfiles() {
+        val intent = amazonHomeIntent()
+        if (intent == null) {
+            Toast.makeText(this, "Could not open Fire TV Profiles.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs.edit()
+            .putLong(KEY_PAUSE_UNTIL, System.currentTimeMillis() + PROFILES_PAUSE_MS)
+            .apply()
+        Toast.makeText(
+            this,
+            "Pick a profile on Amazon's screen. Press Home to come back to Clean Home.",
+            Toast.LENGTH_LONG
+        ).show()
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            prefs.edit().putLong(KEY_PAUSE_UNTIL, 0L).apply()
+            Toast.makeText(
+                this,
+                "Could not open Fire TV Profiles: ${e.message ?: e.javaClass.simpleName}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    /** Intent to open Amazon's home screen (adult launcher or kids launcher), where profiles live. */
+    private fun amazonHomeIntent(): Intent? {
+        val candidates = listOf(
+            ComponentName("com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.HomeActivity_vNext"),
+            ComponentName("com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.HomeActivity"),
+            ComponentName("com.amazon.tahoe", "com.amazon.tahoe.ftv.HomeActivity")
+        )
+        val pm = packageManager
+        for (candidate in candidates) {
+            val present = try {
+                pm.getActivityInfo(candidate, 0)
+                true
+            } catch (_: Exception) {
+                false
+            }
+            if (present) {
+                return Intent().setComponent(candidate).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                )
+            }
+        }
+        val home = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_HOME)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return if (pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY) != null) home else null
+    }
+
     private fun startMove(position: Int) {
         if (movingIndex >= 0) return
         if (position !in adapter.tiles.indices) return
@@ -358,6 +469,7 @@ class HomeActivity : Activity() {
         orderBeforeMove = adapter.tiles.toList()
         hintView.setTextColor(ContextCompat.getColor(this, R.color.accent))
         hintView.text = "Moving ${adapter.tiles[position].label}. Arrows change the place. OK saves. Back cancels."
+        adapter.notifyDataSetChanged()
     }
 
     private fun moveTile(from: Int, to: Int) {
@@ -407,8 +519,8 @@ class HomeActivity : Activity() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val view = LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false)
             val density = parent.resources.displayMetrics.density
-            val margin = (3 * density + 0.5f).toInt()
-            val height = (122 * density + 0.5f).toInt()
+            val margin = (2 * density + 0.5f).toInt()
+            val height = (110 * density + 0.5f).toInt()
             view.layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 height
@@ -423,11 +535,6 @@ class HomeActivity : Activity() {
             holder.icon.setImageDrawable(tile.icon)
             holder.label.text = tile.label
             holder.itemView.setOnClickListener { open(tile) }
-            holder.itemView.setOnLongClickListener {
-                val pos = holder.bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) startMove(pos)
-                true
-            }
             holder.itemView.onFocusChangeListener = View.OnFocusChangeListener { view, hasFocus ->
                 val scale = if (hasFocus && movingIndex < 0) 1.05f else 1f
                 view.animate().scaleX(scale).scaleY(scale).setDuration(90).start()
@@ -438,8 +545,12 @@ class HomeActivity : Activity() {
     }
 
     private companion object {
-        const val COLUMNS = 7
+        const val COLUMNS = 8
         const val KEY_ORDER = "tile_order"
         const val BACKDROP_NAME = "backdrop.jpg"
+        const val LONG_PRESS_MS = 600L
+        const val PROFILES_ID = "profiles"
+        const val KEY_PAUSE_UNTIL = "profiles_pause_until"
+        const val PROFILES_PAUSE_MS = 120_000L
     }
 }

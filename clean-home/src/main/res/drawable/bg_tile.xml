@@ -1,18 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Free-floating icon: no box when not selected. -->
+    <!-- Soft translucent box so the backdrop photo shows through the tiles. -->
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="#26FF9900" />
+            <solid android:color="#40FF9900" />
             <stroke
                 android:width="2dp"
                 android:color="@color/accent" />
-            <corners android:radius="18dp" />
+            <corners android:radius="16dp" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#33FF9900" />
+            <corners android:radius="16dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@android:color/transparent" />
+            <solid android:color="#26101620" />
+            <corners android:radius="16dp" />
         </shape>
     </item>
 </selector>

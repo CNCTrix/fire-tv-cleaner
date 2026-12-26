@@ -83,6 +83,69 @@ class MainActivity : AppCompatActivity() {
         const val KEY_BACKDROP_NAME = "backdrop_name"
         const val BACKDROP_DIR = "/sdcard/Android/data/com.firetv.cleanhome/files"
         const val BACKDROP_NAME = "backdrop.jpg"
+        const val KEY_ALARM_ORIG = "alarm_constants_orig"
+    }
+
+    /** Adds min_futurity=0 to the alarm setting, keeping any other values. */
+    private fun withMinFuturityZero(raw: String): String {
+        val parts = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        var found = false
+        val updated = parts.map {
+            if (it.startsWith("min_futurity=")) {
+                found = true
+                "min_futurity=0"
+            } else {
+                it
+            }
+        }
+        return (if (found) updated else updated + "min_futurity=0").joinToString(",")
+    }
+
+    /** Only simple key=value lists are written into shell commands. */
+    private fun safeAlarmValue(raw: String): String {
+        val value = raw.trim()
+        if (value.isEmpty() || value.equals("null", ignoreCase = true)) return ""
+        return if (value.matches(Regex("[A-Za-z0-9_.,=%-]*"))) value else ""
+    }
+
+    /** Android user ids on the TV, e.g. owner 0 and kids profiles. */
+    private fun readUserIds(): List<Int> {
+        val result = ArrayList<Int>()
+        val regex = Regex("UserInfo\\{(\\d+):")
+        val out = adb.shell("pm list users")
+        for (line in out.lines()) {
+            val id = regex.find(line)?.groupValues?.get(1)?.toIntOrNull() ?: continue
+            if (id !in result) result.add(id)
+        }
+        return result
+    }
+
+    /** Turns on the Home helper for one Android user, keeping other accessibility services. */
+    private fun enableHelperForUser(userId: Int) {
+        if (userId != 0) {
+            adb.shell("pm install-existing --user $userId $CLEAN_PACKAGE")
+        }
+        var current = adb.shell("settings --user $userId get secure enabled_accessibility_services").trim()
+        if (current.equals("null", ignoreCase = true)) current = ""
+        val parts = current.split(":").map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+        val updated = if (CLEAN_SERVICE in parts) parts else parts + CLEAN_SERVICE
+        adb.shell("settings --user $userId put secure enabled_accessibility_services ${updated.joinToString(":")}")
+        adb.shell("settings --user $userId put secure accessibility_enabled 1")
+    }
+
+    /** Turns off only the Home helper for one Android user. */
+    private fun disableHelperForUser(userId: Int) {
+        var current = adb.shell("settings --user $userId get secure enabled_accessibility_services").trim()
+        if (current.equals("null", ignoreCase = true)) current = ""
+        val parts = current.split(":").map { it.trim() }
+            .filter { it.isNotEmpty() && it != CLEAN_SERVICE }
+        if (parts.isEmpty()) {
+            adb.shell("settings --user $userId delete secure enabled_accessibility_services")
+            adb.shell("settings --user $userId put secure accessibility_enabled 0")
+        } else {
+            adb.shell("settings --user $userId put secure enabled_accessibility_services ${parts.joinToString(":")}")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -556,18 +619,41 @@ class MainActivity : AppCompatActivity() {
         executor.execute {
             var failure: String? = null
             var lost: String? = null
+            val extraUsers = ArrayList<Int>()
             try {
                 val apk = copyAssetToCache("clean-home.apk")
                 adb.installApk(apk)
 
-                // Turn on the Home helper, keeping any accessibility services that were already on.
-                var current = adb.shell("settings get secure enabled_accessibility_services").trim()
-                if (current.equals("null", ignoreCase = true)) current = ""
-                val parts = current.split(":").map { it.trim() }
-                    .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
-                val updated = if (CLEAN_SERVICE in parts) parts else parts + CLEAN_SERVICE
-                adb.shell("settings put secure enabled_accessibility_services ${updated.joinToString(":")}")
-                adb.shell("settings put secure accessibility_enabled 1")
+                // Turn on the Home helper for every profile on the TV: the owner, adult profiles
+                // and kids profiles (each kids profile is its own Android user).
+                val userIds = try {
+                    readUserIds()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val ids = if (userIds.isEmpty()) listOf(0) else userIds
+                for (id in ids) {
+                    try {
+                        enableHelperForUser(id)
+                    } catch (_: Exception) {
+                        extraUsers.add(id)
+                        continue
+                    }
+                    val check = adb.shell("settings --user $id get secure enabled_accessibility_services").trim()
+                    val helperOn = check.split(":").any { it.trim() == CLEAN_SERVICE }
+                    if (!helperOn) extraUsers.add(id)
+                }
+
+                // Fire OS holds back an app start for five seconds after the Home button.
+                // Let the Home helper's alarm fire at once, and keep the old value to restore.
+                val origAlarm = safeAlarmValue(
+                    adb.shell("settings get global alarm_manager_constants")
+                )
+                if (!prefs.contains(KEY_ALARM_ORIG)) {
+                    prefs.edit().putString(KEY_ALARM_ORIG, origAlarm).apply()
+                }
+                adb.shell("settings put global alarm_manager_constants ${withMinFuturityZero(origAlarm)}")
+
                 adb.shell("am start -n com.firetv.cleanhome/.HomeActivity")
 
                 val states = readPackageStates()
@@ -595,10 +681,18 @@ class MainActivity : AppCompatActivity() {
                         cleanStatus.text = "Could not install Clean Home: $failure"
                     }
                     else -> {
-                        cleanStatus.setTextColor(getColor(R.color.ok))
-                        cleanStatus.text = "Clean Home is installed and turned on.\n" +
-                            "Press Home on the TV remote. Arrows and OK work in the app grid; the Settings tile opens Fire TV Settings.\n" +
-                            "To go back to Amazon's home screen, press Remove Clean Home."
+                        cleanStatus.setTextColor(getColor(if (extraUsers.isEmpty()) R.color.ok else R.color.text_dim))
+                        cleanStatus.text = buildString {
+                            append("Clean Home is installed and turned on.\n")
+                            append("Press Home on the TV remote. Arrows and OK open apps; the Settings tile opens Fire TV Settings; the Profiles tile opens Fire TV profiles.\n")
+                            append("Press Home 3 times for Amazon's home screen (20 seconds).\n")
+                            if (extraUsers.isNotEmpty()) {
+                                append("Clean Home could not be turned on for profile user ")
+                                append(extraUsers.joinToString(", "))
+                                append(". Kids profiles may block sideloaded apps.\n")
+                            }
+                            append("To go back to Amazon's home screen, press Remove Clean Home.")
+                        }
                     }
                 }
                 updateUi()
@@ -616,16 +710,28 @@ class MainActivity : AppCompatActivity() {
             var failure: String? = null
             var lost: String? = null
             try {
-                // Turn off only our Home helper. Leave any other accessibility services alone.
-                var current = adb.shell("settings get secure enabled_accessibility_services").trim()
-                if (current.equals("null", ignoreCase = true)) current = ""
-                val parts = current.split(":").map { it.trim() }
-                    .filter { it.isNotEmpty() && it != CLEAN_SERVICE }
-                if (parts.isEmpty()) {
-                    adb.shell("settings delete secure enabled_accessibility_services")
-                    adb.shell("settings put secure accessibility_enabled 0")
-                } else {
-                    adb.shell("settings put secure enabled_accessibility_services ${parts.joinToString(":")}")
+                // Turn off only our Home helper for every profile. Leave other services alone.
+                val userIds = try {
+                    readUserIds()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val ids = if (userIds.isEmpty()) listOf(0) else userIds
+                for (id in ids) {
+                    try {
+                        disableHelperForUser(id)
+                    } catch (_: Exception) {
+                    }
+                }
+                // Put the alarm setting back the way it was before Clean Home.
+                val savedAlarm = prefs.getString(KEY_ALARM_ORIG, null)
+                if (savedAlarm != null) {
+                    if (savedAlarm.isEmpty()) {
+                        adb.shell("settings delete global alarm_manager_constants")
+                    } else {
+                        adb.shell("settings put global alarm_manager_constants $savedAlarm")
+                    }
+                    prefs.edit().remove(KEY_ALARM_ORIG).apply()
                 }
                 adb.shell("pm uninstall $CLEAN_PACKAGE")
                 try {

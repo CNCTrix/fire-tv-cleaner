@@ -18,7 +18,7 @@
         android:id="@+id/scrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#990E1319" />
+        android:background="#590E1319" />
 
     <LinearLayout
         android:id="@+id/content"
@@ -91,9 +91,9 @@
                     android:shadowColor="#CC000000"
                     android:shadowDy="1"
                     android:shadowRadius="4"
-                    android:text="Arrows: pick an app. OK: open. Hold OK: move. Home: come back."
+                    android:text="Arrows: pick an app. OK: open. Hold OK: move. Home: come back. Press Home 3 times for Amazon’s screen for 20 seconds."
                     android:textColor="@color/text_dim"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
 
