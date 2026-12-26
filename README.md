@@ -91,9 +91,11 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
 - **Your own order, for each profile**: hold OK on an app for about half a second until the hint
   says "Moving …". Use the arrows to move it to a new place. Press OK to save, or Back to cancel.
   Each Fire TV profile keeps its own order, so one profile can change it without moving apps for
-  the other profiles. Clean Home reads the profile name from the Fire TV profile picker and from
-  the profile button on Amazon's home screen, and stores the order under that name. Apps that are
-  not in the saved order (for example a newly installed app) go at the end.
+  the other profiles. The Home helper reads the highlighted profile name in the Fire TV profile
+  picker (after the screen has drawn) and the profile button on Amazon's home screen, and stores
+  the order under that name. When Clean Home opens with a different profile order, it shows a
+  short message: "App order for profile: <name>". Apps that are not in the saved order (for
+  example a newly installed app) go at the end.
 - **Profiles**: the **Profiles** tile first tries to open Fire TV's profile picker page directly.
   If Fire OS refuses (it protects that page), the tile pauses the Home helper, opens Amazon's
   home screen and the helper presses the profile button there (a button with "profile" in its
@@ -308,10 +310,11 @@ Run this on the tablet after the install. The app is a debug build.
     Fire OS refuses, the profile button on Amazon's home screen is pressed for you). Pick another
     profile. Clean Home should come back with that profile. Do the same on a Kids profile if the
     TV allows Clean Home there.
-16. **Per-profile order**: in profile A, move one app to a new place and press OK to save. Switch
-    to profile B with the Profiles tile. Profile B should show its own order (the default order
-    the first time). Move a different app in profile B. Switch back to profile A: its order must
-    be the same as before.
+16. **Per-profile order**: in profile A, move one app to a new place and press OK to save. Press
+    the Profiles tile and pick profile B. Clean Home should show "App order for profile: …" with a
+    different name. Profile B shows its own order (the default order the first time). Move a
+    different app in profile B. Switch back to profile A: its order must be the same as before,
+    and the message must show profile A's name.
 17. **Now playing**: open a music app and start a song, then press Home to come back to Clean
     Home. A bar at the top shows the app logo and "Now playing: <app>". Press Up from the top row
     of apps to reach it. Press **Open** on **Stop** (Left/Right then OK). **Open** returns to the

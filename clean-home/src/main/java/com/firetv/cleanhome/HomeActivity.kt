@@ -73,6 +73,20 @@ class HomeActivity : Activity() {
     private lateinit var npStop: TextView
     private var nowPlayingKey: String? = null
     private var nowPlayingPkg = ""
+    private var lastOrderProfile = ""
+
+    /** After a short wait, checks if the Fire TV profile changed while Clean Home was away. */
+    private val profileRefresh = object : Runnable {
+        override fun run() {
+            val key = currentProfileKey()
+            if (key == lastOrderProfile) return
+            val focused = focusedTile()?.id
+            refreshTiles(focused)
+            if (key.isNotEmpty()) {
+                Toast.makeText(this@HomeActivity, "App order for profile: $key", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     /** Checks every 2 seconds which app is making sound, and shows or hides the Now playing bar. */
     private val nowPlayingTick = object : Runnable {
@@ -141,6 +155,8 @@ class HomeActivity : Activity() {
         handler.post(clockTick)
         handler.removeCallbacks(nowPlayingTick)
         handler.post(nowPlayingTick)
+        handler.removeCallbacks(profileRefresh)
+        handler.postDelayed(profileRefresh, 500L)
         loadBackdrop()
         // Refresh the tile list: an app may have been installed or removed while away.
         val focusedId = focusedTile()?.id
@@ -228,6 +244,7 @@ class HomeActivity : Activity() {
         super.onPause()
         handler.removeCallbacks(clockTick)
         handler.removeCallbacks(nowPlayingTick)
+        handler.removeCallbacks(profileRefresh)
         handler.removeCallbacks(okLongPress)
         okLongFired = false
         if (movingIndex >= 0) finishMove(false)
@@ -500,6 +517,7 @@ class HomeActivity : Activity() {
             tiles.addAll(ordered)
         }
 
+        lastOrderProfile = currentProfileKey()
         adapter.tiles = tiles
         adapter.notifyDataSetChanged()
 
