@@ -105,6 +105,12 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
   home screen. A single tap never goes native. A single Home press returns to Clean Home sooner;
   without a press, Clean Home returns by itself after 45 seconds. The Profiles tile works the
   same way, with up to 2 minutes to pick a profile.
+- **Now playing bar**: when an app keeps playing sound after you leave it, a bar shows at the top
+  with the app logo, "Now playing: <app name>" and the song or video name when the app gives it.
+  Press Up from the top row of apps to reach it. **Open** goes back to that app. **Stop** pauses
+  the sound, sends the pause and stop media keys, and asks the TV to close the app's background
+  work. When only sound is known but the app name is not, the bar shows "Now playing: Music" with
+  **Stop**. The bar is hidden when nothing is playing.
 - **Backdrop photo (optional)**: choose a photo on the tablet and press **Send photo to TV**. The
   photo goes only to the TV's app folder
   (`/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`) and Clean Home shows it behind
@@ -119,8 +125,12 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
   open for the rest of the 7 seconds, Clean Home returns to Amazon's home screen. Fire TV Settings
   and other screens stay open. The helper only checks window names and, for the Profiles tile,
   looks for the profile button on Amazon's home screen. It stores no screen content and the Clean
-  Home app has no INTERNET permission. Fire OS holds back a normal app start for about 5 seconds after Home, so
+  Home app has no   INTERNET permission. Fire OS holds back a normal app start for about 5 seconds after Home, so
   the helper also starts Clean Home through an alarm, which is not held back.
+- **Now playing listener** (optional, turned on by the tablet app): an Android notification
+  listener. Clean Home uses it only to ask the system which media app is playing (its name and
+  title). It does not read or keep notifications and has no INTERNET permission. The Stop button
+  sends the pause and stop media keys and asks the TV to close the app's background work.
 
 When you press **Install Clean Home**, the tablet app:
 1. pushes `clean-home.apk` to `/data/local/tmp`, runs `pm install -r`, and deletes the temp file;
@@ -129,14 +139,18 @@ When you press **Install Clean Home**, the tablet app:
    `com.firetv.cleanhome/com.firetv.cleanhome.HomeWatcherService` to that user's
    `enabled_accessibility_services` value (other services stay in the list) and sets
    `accessibility_enabled 1` for that user. It first sets `accessibility_enabled 0` so the TV
-   binds the helper again after an update;
+   binds the helper again after an update. It also adds
+   `com.firetv.cleanhome/com.firetv.cleanhome.MediaListenerService` to that user's
+   `enabled_notification_listeners` value (other listeners stay) so the Now playing bar can see
+   which app is playing. This is optional: without it, the bar still shows "Music is playing";
 3. saves the TV's `alarm_manager_constants` value and sets `min_futurity=0` so the helper's alarm
    fires at once;
 4. opens Clean Home on the TV with `am start -n com.firetv.cleanhome/.HomeActivity`.
 
 When you press **Remove Clean Home**, the tablet app:
-1. removes only our service from `enabled_accessibility_services` for every Android user (deletes
-   the setting and turns accessibility off for a user when no service is left);
+1. removes only our service from `enabled_accessibility_services` and our media listener from
+   `enabled_notification_listeners` for every Android user (deletes a setting and turns
+   accessibility off for a user when nothing is left);
 2. puts the saved `alarm_manager_constants` value back;
 3. runs `pm uninstall com.firetv.cleanhome`;
 4. sends the Home key so the TV shows Amazon's home screen again.
@@ -288,10 +302,15 @@ Run this on the tablet after the install. The app is a debug build.
     Fire OS refuses, the profile button on Amazon's home screen is pressed for you). Pick another
     profile. Clean Home should come back with that profile. Do the same on a Kids profile if the
     TV allows Clean Home there.
-16. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
+16. **Now playing**: open a music app and start a song, then press Home to come back to Clean
+    Home. A bar at the top shows the app logo and "Now playing: <app>". Press Up from the top row
+    of apps to reach it. Press **Open** on **Stop** (Left/Right then OK). **Open** returns to the
+    app. **Stop** stops the sound and closes its background work; the bar disappears. Check that
+    the bar is gone when nothing is playing.
+17. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
     the Home button opens Amazon's home screen again. Nothing else on the TV changed. The backdrop
     photo is gone with the app.
-17. **DNS ad blocking**: press **Turn on DNS ad blocking**. The status shows On. Open a browser or a
+18. **DNS ad blocking**: press **Turn on DNS ad blocking**. The status shows On. Open a browser or a
     few apps on the TV and check they still load. Press **Turn off DNS ad blocking**; the status shows
     Off and the TV still loads apps. If the TV has no internet after turning it on, the app turns it
     back off by itself.
@@ -299,9 +318,9 @@ Run this on the tablet after the install. The app is a debug build.
 ## Known limits
 
 - The tablet app connected and worked on a Toshiba Fire TV (`TOSHIBA_50C350LU`, Fire OS 7.7.1.8) in
-  version 1.0, and Clean Home 1.2 was seen working on the same TV. App reordering, the backdrop
-  photo, the 7-second Home hold, instant Home cover, direct Profiles picker, DNS ad blocking and
-  the 8-per-row layout have not yet been checked on a physical TV. Use the checklist above.
+  version 1.0, and Clean Home 1.2 was seen working on the same TV. Later features, including the
+  larger logos, and the Now playing bar in versions 1.8/1.10, have not yet been checked on a
+  physical TV. Use the checklist above.
 - Clean Home shows an orange hint at the top when the Home helper is off. Press **Reinstall
   Clean Home** on the tablet app to turn it back on.
 - Fire TV protects its profile picker page, so the direct start may be refused. The fallback
@@ -312,6 +331,12 @@ Run this on the tablet after the install. The app is a debug build.
 - The 7-second Home hold depends on Fire OS opening its quick settings panel (or older settings
   HUD) while Home is held. On some builds the remote's Settings button opens the same panel, so
   leaving that panel open for 7 seconds also goes to Amazon's home screen. Press Home to return.
+- The Now playing bar finds an app through the system media sessions. A player that does not
+  publish a media session still shows as "Now playing: Music" when sound is playing, with **Stop**.
+  **Stop** pauses the sound and asks the TV to close the app's background work; it cannot force
+  close another app. If a rare player keeps playing, open it with **Open** and close it there. The
+  app name needs the media listener that the tablet app turns on; press **Reinstall Clean Home**
+  after installing a new tablet app.
 - Returning from Amazon's home screen by pressing Home depends on Amazon's launcher sending its
   Home-press broadcast. If a TV does not send it, the launcher window event still brings Clean
   Home back. A 7-second hold and the Profiles tile are the only ways to stay on Amazon's home

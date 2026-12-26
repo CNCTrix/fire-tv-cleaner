@@ -77,6 +77,8 @@ class MainActivity : AppCompatActivity() {
         const val CLEAN_PACKAGE = "com.firetv.cleanhome"
         const val CLEAN_SERVICE =
             "com.firetv.cleanhome/com.firetv.cleanhome.HomeWatcherService"
+        const val MEDIA_SERVICE =
+            "com.firetv.cleanhome/com.firetv.cleanhome.MediaListenerService"
         const val KEY_DNS_ORIG_MODE = "dns_orig_mode"
         const val KEY_DNS_ORIG_SPEC = "dns_orig_spec"
         const val DNS_HOST = "dns.adguard-dns.com"
@@ -147,6 +149,30 @@ class MainActivity : AppCompatActivity() {
             adb.shell("settings --user $userId put secure accessibility_enabled 0")
         } else {
             adb.shell("settings --user $userId put secure enabled_accessibility_services ${parts.joinToString(":")}")
+        }
+    }
+
+    /** Lets Clean Home see which app is playing sound, for the Now playing bar. */
+    private fun enableMediaListenerForUser(userId: Int) {
+        var current = adb.shell("settings --user $userId get secure enabled_notification_listeners").trim()
+        if (current.equals("null", ignoreCase = true)) current = ""
+        val parts = current.split(":").map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+        if (MEDIA_SERVICE in parts) return
+        val updated = parts + MEDIA_SERVICE
+        adb.shell("settings --user $userId put secure enabled_notification_listeners ${updated.joinToString(":")}")
+    }
+
+    /** Removes only our media listener for one Android user, keeping other listeners. */
+    private fun disableMediaListenerForUser(userId: Int) {
+        var current = adb.shell("settings --user $userId get secure enabled_notification_listeners").trim()
+        if (current.equals("null", ignoreCase = true)) current = ""
+        val parts = current.split(":").map { it.trim() }
+            .filter { it.isNotEmpty() && it != MEDIA_SERVICE }
+        if (parts.isEmpty()) {
+            adb.shell("settings --user $userId delete secure enabled_notification_listeners")
+        } else {
+            adb.shell("settings --user $userId put secure enabled_notification_listeners ${parts.joinToString(":")}")
         }
     }
 
@@ -644,6 +670,12 @@ class MainActivity : AppCompatActivity() {
                     val check = adb.shell("settings --user $id get secure enabled_accessibility_services").trim()
                     val helperOn = check.split(":").any { it.trim() == CLEAN_SERVICE }
                     if (!helperOn) extraUsers.add(id)
+                    // Also turn on the media listener for the Now playing bar. It is optional:
+                    // Clean Home still shows "Music is playing" and can stop it without this.
+                    try {
+                        enableMediaListenerForUser(id)
+                    } catch (_: Exception) {
+                    }
                 }
 
                 // Fire OS holds back an app start for five seconds after the Home button.
@@ -688,6 +720,7 @@ class MainActivity : AppCompatActivity() {
                             append("Clean Home is installed and turned on.\n")
                             append("Press Home on the TV remote. Arrows and OK open apps; the Settings tile opens Fire TV Settings; the Profiles tile opens Fire TV profiles.\n")
                             append("Hold Home for 7 seconds for Amazon's home screen.\n")
+                            append("When an app plays sound, a Now playing bar shows at the top. Press Up from the top row, then Open or Stop.\n")
                             if (extraUsers.isNotEmpty()) {
                                 append("Clean Home could not be turned on for profile user ")
                                 append(extraUsers.joinToString(", "))
@@ -722,6 +755,10 @@ class MainActivity : AppCompatActivity() {
                 for (id in ids) {
                     try {
                         disableHelperForUser(id)
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        disableMediaListenerForUser(id)
                     } catch (_: Exception) {
                     }
                 }

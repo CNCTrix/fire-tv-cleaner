@@ -17,6 +17,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -65,6 +66,22 @@ class HomeActivity : Activity() {
     private var swallowKeyUp = KeyEvent.KEYCODE_UNKNOWN
     private var okLongFired = false
 
+    private lateinit var nowPlayingBar: LinearLayout
+    private lateinit var npIcon: ImageView
+    private lateinit var npText: TextView
+    private lateinit var npOpen: TextView
+    private lateinit var npStop: TextView
+    private var nowPlayingKey: String? = null
+    private var nowPlayingPkg = ""
+
+    /** Checks every 2 seconds which app is making sound, and shows or hides the Now playing bar. */
+    private val nowPlayingTick = object : Runnable {
+        override fun run() {
+            updateNowPlaying()
+            handler.postDelayed(this, 2000L)
+        }
+    }
+
     /** Starts move mode when OK is held down on a tile. */
     private val okLongPress = Runnable {
         if (movingIndex >= 0) return@Runnable
@@ -106,6 +123,15 @@ class HomeActivity : Activity() {
         grid.layoutManager = GridLayoutManager(this, COLUMNS)
         grid.adapter = adapter
         grid.itemAnimator = null
+
+        nowPlayingBar = findViewById(R.id.nowPlayingBar)
+        npIcon = findViewById(R.id.npIcon)
+        npText = findViewById(R.id.npText)
+        npOpen = findViewById(R.id.npOpen)
+        npStop = findViewById(R.id.npStop)
+        npOpen.setOnClickListener { openNowPlaying() }
+        npStop.setOnClickListener { stopNowPlaying() }
+
         refreshTiles(null)
     }
 
@@ -113,6 +139,8 @@ class HomeActivity : Activity() {
         super.onResume()
         HomeWatcherService.onHomeShown()
         handler.post(clockTick)
+        handler.removeCallbacks(nowPlayingTick)
+        handler.post(nowPlayingTick)
         loadBackdrop()
         // Refresh the tile list: an app may have been installed or removed while away.
         val focusedId = focusedTile()?.id
@@ -199,6 +227,7 @@ class HomeActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(clockTick)
+        handler.removeCallbacks(nowPlayingTick)
         handler.removeCallbacks(okLongPress)
         okLongFired = false
         if (movingIndex >= 0) finishMove(false)
@@ -227,6 +256,12 @@ class HomeActivity : Activity() {
             val swallow = swallowKeyUp
             swallowKeyUp = KeyEvent.KEYCODE_UNKNOWN
             if (code == swallow) return true
+        }
+
+        // The Now playing Open and Stop buttons use the normal OK key. Do not open a tile.
+        val onNowPlayingButton = currentFocus === npOpen || currentFocus === npStop
+        if (onNowPlayingButton && movingIndex < 0) {
+            return super.dispatchKeyEvent(event)
         }
 
         if (movingIndex >= 0) {
@@ -294,6 +329,67 @@ class HomeActivity : Activity() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun updateNowPlaying() {
+        val playing = NowPlaying.detect(this)
+        if (playing == null) {
+            nowPlayingKey = null
+            nowPlayingPkg = ""
+            if (nowPlayingBar.visibility != View.GONE) {
+                val focus = currentFocus
+                nowPlayingBar.visibility = View.GONE
+                if (focus === npOpen || focus === npStop) focusTileAt(0)
+            }
+            return
+        }
+        if (nowPlayingBar.visibility != View.VISIBLE) nowPlayingBar.visibility = View.VISIBLE
+        val key = playing.pkg + "|" + playing.label + "|" + (playing.title ?: "")
+        if (key == nowPlayingKey) return
+        nowPlayingKey = key
+        nowPlayingPkg = playing.pkg
+        val fallback = ContextCompat.getDrawable(this, R.drawable.ic_music_note)
+        npIcon.setImageDrawable(
+            if (playing.pkg.isNotEmpty()) NowPlaying.iconFor(this, playing.pkg) ?: fallback else fallback
+        )
+        val prefix = getString(R.string.now_playing_prefix)
+        npText.text = if (playing.title != null) {
+            "$prefix${playing.label} — ${playing.title}"
+        } else {
+            "$prefix${playing.label}"
+        }
+        npOpen.visibility = if (playing.pkg.isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun openNowPlaying() {
+        val pkg = nowPlayingPkg
+        if (pkg.isEmpty()) return
+        val intent = NowPlaying.launchIntent(this, pkg)
+        if (intent == null) {
+            Toast.makeText(this, "Could not open ${NowPlaying.appLabel(this, pkg)}.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "Could not open the app: ${e.message ?: e.javaClass.simpleName}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun stopNowPlaying() {
+        val pkg = nowPlayingPkg
+        val name = if (pkg.isNotEmpty()) NowPlaying.appLabel(this, pkg) else "Music"
+        NowPlaying.stop(this, pkg)
+        Toast.makeText(this, "Stopped $name.", Toast.LENGTH_SHORT).show()
+        if (currentFocus === npOpen || currentFocus === npStop) focusTileAt(0)
+        nowPlayingKey = null
+        handler.removeCallbacks(nowPlayingTick)
+        handler.postDelayed(nowPlayingTick, 900L)
     }
 
     private fun focusedTile(): Tile? {
