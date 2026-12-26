@@ -685,7 +685,7 @@ class MainActivity : AppCompatActivity() {
                         cleanStatus.text = buildString {
                             append("Clean Home is installed and turned on.\n")
                             append("Press Home on the TV remote. Arrows and OK open apps; the Settings tile opens Fire TV Settings; the Profiles tile opens Fire TV profiles.\n")
-                            append("Press Home 3 times for Amazon's home screen (20 seconds).\n")
+                            append("Hold Home for 7 seconds for Amazon's home screen.\n")
                             if (extraUsers.isNotEmpty()) {
                                 append("Clean Home could not be turned on for profile user ")
                                 append(extraUsers.joinToString(", "))

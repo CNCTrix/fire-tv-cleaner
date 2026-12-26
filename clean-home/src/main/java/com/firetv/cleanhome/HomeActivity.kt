@@ -533,11 +533,18 @@ class HomeActivity : Activity() {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val tile = tiles[position]
             holder.icon.setImageDrawable(tile.icon)
+            holder.icon.alpha = ICON_ALPHA_IDLE
+            holder.itemView.scaleX = 1f
+            holder.itemView.scaleY = 1f
             holder.label.text = tile.label
             holder.itemView.setOnClickListener { open(tile) }
             holder.itemView.onFocusChangeListener = View.OnFocusChangeListener { view, hasFocus ->
-                val scale = if (hasFocus && movingIndex < 0) 1.05f else 1f
+                val scale = if (hasFocus) 1.08f else 1f
                 view.animate().scaleX(scale).scaleY(scale).setDuration(90).start()
+                holder.icon.animate()
+                    .alpha(if (hasFocus) 1f else ICON_ALPHA_IDLE)
+                    .setDuration(90)
+                    .start()
             }
         }
 
@@ -549,6 +556,7 @@ class HomeActivity : Activity() {
         const val KEY_ORDER = "tile_order"
         const val BACKDROP_NAME = "backdrop.jpg"
         const val LONG_PRESS_MS = 600L
+        const val ICON_ALPHA_IDLE = 0.8f
         const val PROFILES_ID = "profiles"
         const val KEY_PAUSE_UNTIL = "profiles_pause_until"
         const val PROFILES_PAUSE_MS = 120_000L

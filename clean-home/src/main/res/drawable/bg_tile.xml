@@ -1,25 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Soft translucent box so the backdrop photo shows through the tiles. -->
-    <item android:state_focused="true">
-        <shape android:shape="rectangle">
-            <solid android:color="#40FF9900" />
-            <stroke
-                android:width="2dp"
-                android:color="@color/accent" />
-            <corners android:radius="16dp" />
-        </shape>
-    </item>
-    <item android:state_pressed="true">
-        <shape android:shape="rectangle">
-            <solid android:color="#33FF9900" />
-            <corners android:radius="16dp" />
-        </shape>
-    </item>
+    <!-- Free-floating icon: no box around the app, only the logo and its name. -->
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#26101620" />
-            <corners android:radius="16dp" />
+            <solid android:color="@android:color/transparent" />
         </shape>
     </item>
 </selector>

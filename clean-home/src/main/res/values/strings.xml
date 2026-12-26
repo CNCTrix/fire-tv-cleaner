@@ -3,7 +3,7 @@
     <string name="app_name">Clean Home</string>
     <string name="settings_tile">Settings</string>
     <string name="profiles_tile">Profiles</string>
-    <string name="hint_default">Arrows: pick an app. OK: open. Hold OK: move. Home: come back. Press Home 3 times for Amazon\u2019s screen for 20 seconds.</string>
+    <string name="hint_default">Arrows: pick an app. OK: open. Hold OK: move. Home: come back. Hold Home 7 seconds for Amazon’s screen.</string>
     <string name="watcher_label">Clean Home helper</string>
-    <string name="watcher_description">Opens Clean Home when the Amazon home screen appears. Three quick Home presses show Amazon\u2019s home screen for 20 seconds. The Profiles tile shows Amazon\u2019s profile screen until Home is pressed. It does not read screen content and does not use the internet.</string>
+    <string name="watcher_description">Opens Clean Home when the Amazon home screen appears. Holding Home for 7 seconds shows Amazon’s home screen until Home is pressed again. The Profiles tile shows Amazon’s profile screen until Home is pressed. It does not read screen content and does not use the internet.</string>
 </resources>

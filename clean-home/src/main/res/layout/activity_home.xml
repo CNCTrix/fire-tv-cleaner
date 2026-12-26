@@ -91,7 +91,7 @@
                     android:shadowColor="#CC000000"
                     android:shadowDy="1"
                     android:shadowRadius="4"
-                    android:text="Arrows: pick an app. OK: open. Hold OK: move. Home: come back. Press Home 3 times for Amazon’s screen for 20 seconds."
+                    android:text="Arrows: pick an app. OK: open. Hold OK: move. Home: come back. Hold Home 7 seconds for Amazon’s screen."
                     android:textColor="@color/text_dim"
                     android:textSize="12sp" />
             </LinearLayout>
