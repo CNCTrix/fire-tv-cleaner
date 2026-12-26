@@ -17,22 +17,27 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 
 /**
  * Watches which window comes to the front. When the Amazon home screen (adult or kids profile)
- * appears, it opens Clean Home instead and covers Amazon's screen while Clean Home starts.
+ * appears, it covers Amazon's screen at once and opens Clean Home instead.
  *
  * Home button:
- * - One press returns to Clean Home from any app.
- * - Hold Home for about 7 seconds: the Fire TV quick settings panel appears while you hold.
- *   When the panel has been open for the rest of the 7 seconds, Clean Home goes back to Amazon's
- *   home screen. One Home press from there returns to Clean Home.
- * - The Profiles tile on Clean Home pauses the helper and opens Amazon's profile screen. Pressing
- *   Home on that screen brings Clean Home back with the chosen profile.
+ * - One press returns to Clean Home. The Home-press broadcast from Amazon's launcher is used to
+ *   cover Amazon's home screen before it draws, so a tap does not show the native screen.
+ * - Hold Home for about 7 seconds: Fire OS opens its quick settings panel (or the older settings
+ *   HUD) while Home is held. When the panel stays open for the rest of the 7 seconds, Clean Home
+ *   goes back to Amazon's home screen. One Home press from there returns to Clean Home, and Clean
+ *   Home also returns by itself after 45 seconds.
+ * - The Profiles tile on Clean Home tries to open Amazon's profile picker directly. If Fire OS
+ *   refuses, it pauses the helper, opens Amazon's home screen and presses the profile button there.
+ *   When the picker closes, Clean Home comes back with the chosen profile.
  *
- * It does not read screen content and has no internet permission.
+ * The helper only looks at window names and, on Amazon's home screen for the Profiles tile, at
+ * buttons with "profile" in the name. It stores no screen content and has no internet permission.
  *
  * Fire OS holds back a normal app start for about five seconds after the Home button is pressed.
  * An alarm is sent by the system, so it is not held back. Clean Home is opened both ways: the
@@ -42,13 +47,20 @@ class HomeWatcherService : AccessibilityService() {
 
     private var lastRedirectAt = 0L
     private var lastHomePressAt = 0L
-    private var suppressHomeBroadcastUntil = 0L
     private var panelVisible = false
     private var panelTimerArmed = false
     private var amazonHomeInFront = false
+    private var cleanHomeInFront = false
+    private var pickerSeen = false
+    private var profileClickAttempts = 0
+    private var reassertCount = 0
     private val handler = Handler(Looper.getMainLooper())
     private val appCache = HashMap<String, Boolean>()
+
+    private var wm: WindowManager? = null
     private var cover: View? = null
+    private var coverAdded = false
+    private var coverVisible = false
 
     /** Runs when the quick settings panel stays open for the whole 7 seconds. */
     private val holdEscape = Runnable {
@@ -58,25 +70,12 @@ class HomeWatcherService : AccessibilityService() {
         escapeToAmazonHome()
     }
 
-    private val removeCover = Runnable {
+    private val coverTimeout = Runnable {
         hideCover()
     }
 
-    /** Brings Clean Home back when a Profiles pause or the 7 second hold runs out. */
-    private val pauseReturn: Runnable = object : Runnable {
-        override fun run() {
-            if (!amazonHomeInFront) return
-            val left = pauseLeftMs()
-            if (left > 0L) {
-                handler.postDelayed(this, left + 50L)
-                return
-            }
-            clearProfilesPause()
-            hideCover()
-            cancelPanelTimer()
-            panelVisible = false
-            redirect(true)
-        }
+    private val hideCoverSoon = Runnable {
+        hideCover()
     }
 
     private val startAmazonHome = Runnable {
@@ -94,27 +93,83 @@ class HomeWatcherService : AccessibilityService() {
         }
     }
 
+    /** Brings Clean Home back when a Profiles pause or the 7 second hold runs out. */
+    private val pauseReturn: Runnable = object : Runnable {
+        override fun run() {
+            if (!amazonHomeInFront) return
+            val left = pauseLeftMs()
+            if (left > 0L) {
+                handler.postDelayed(this, left + 50L)
+                return
+            }
+            clearProfilesPause()
+            cancelPanelTimer()
+            panelVisible = false
+            redirect(true)
+        }
+    }
+
+    /** Tries again to start Clean Home when the first start is held back. */
+    private val reassert: Runnable = object : Runnable {
+        override fun run() {
+            if (cleanHomeInFront || !coverVisible) return
+            val intent = cleanHomeIntent()
+            scheduleAlarm(intent)
+            try {
+                startActivity(intent)
+            } catch (_: Exception) {
+            }
+            if (reassertCount < 2) {
+                reassertCount++
+                handler.postDelayed(this, 500L)
+            }
+        }
+    }
+
+    /** Presses the profile button on Amazon's home screen when Fire OS refuses the direct start. */
+    private val clickProfile: Runnable = object : Runnable {
+        override fun run() {
+            if (!profilesPauseActive() || !autoClickProfile()) return
+            if (amazonHomeInFront && clickProfileNode()) {
+                setAutoClickProfile(false)
+                profileClickAttempts = 0
+                return
+            }
+            if (profileClickAttempts < 5) {
+                profileClickAttempts++
+                handler.postDelayed(this, 400L)
+            } else {
+                setAutoClickProfile(false)
+                profileClickAttempts = 0
+            }
+        }
+    }
+
     /** Amazon's launcher sends this for every Home press, even when its home is already shown. */
     private val homePressedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.action ?: return
             if (action != HOME_PRESSED_ACTION && action != HOME_PRESSED_ACTION_ALT) return
-            val now = SystemClock.elapsedRealtime()
-            lastHomePressAt = now
-            if (now < suppressHomeBroadcastUntil) return
-            if (!profilesPauseActive()) return
-            clearProfilesPause()
-            hideCover()
-            cancelPanelTimer()
-            panelVisible = false
-            amazonHomeInFront = false
-            handler.removeCallbacks(pauseReturn)
-            redirect(true)
+            if (System.currentTimeMillis() < ignoreHomeBroadcastUntil()) return
+            lastHomePressAt = SystemClock.elapsedRealtime()
+            if (profilesPauseActive()) {
+                // Home pressed on Amazon's screen or the profile picker: come back to Clean Home.
+                clearProfilesPause()
+                amazonHomeInFront = false
+                cancelPanelTimer()
+                panelVisible = false
+                redirect(true)
+                return
+            }
+            // A tap or the start of a hold: cover Amazon's screen before it draws.
+            showCover()
+            redirect(false)
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        running = this
         try {
             val filter = IntentFilter().apply {
                 addAction(HOME_PRESSED_ACTION)
@@ -128,6 +183,7 @@ class HomeWatcherService : AccessibilityService() {
             )
         } catch (_: Exception) {
         }
+        attachOverlay()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -139,16 +195,27 @@ class HomeWatcherService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
 
         if (pkg == packageName) {
-            // Clean Home is in front. Stop the cover and any pause.
-            if (cover != null) {
-                handler.removeCallbacks(removeCover)
-                handler.postDelayed(removeCover, 150)
-            }
+            // Clean Home is in front. Let it paint, then take the cover away.
+            cleanHomeInFront = true
+            hideCoverSoon()
             cancelPanelTimer()
             panelVisible = false
             amazonHomeInFront = false
+            pickerSeen = false
             handler.removeCallbacks(pauseReturn)
             clearProfilesPause()
+            return
+        }
+
+        // Amazon's profile picker opened (directly or from the profile button).
+        if (pkg == PROFILE_PICKER_PKG) {
+            pickerSeen = true
+            amazonHomeInFront = false
+            cleanHomeInFront = false
+            hideCover()
+            cancelPanelTimer()
+            panelVisible = false
+            handler.removeCallbacks(clickProfile)
             return
         }
 
@@ -159,7 +226,7 @@ class HomeWatcherService : AccessibilityService() {
             if (!panelVisible) {
                 panelVisible = true
                 val base = if (now - lastHomePressAt in 0..4000) lastHomePressAt else now
-                val remaining = (HOLD_ESCAPE_MS - (now - base)).coerceAtLeast(1500L)
+                val remaining = (HOLD_ESCAPE_MS - (now - base)).coerceAtLeast(1200L)
                 cancelPanelTimer()
                 panelTimerArmed = true
                 handler.postDelayed(holdEscape, remaining)
@@ -173,19 +240,36 @@ class HomeWatcherService : AccessibilityService() {
 
         val isLauncher = pkg == AMAZON_LAUNCHER || pkg == KIDS_LAUNCHER
         if (!isLauncher) {
-            // Another app is in front. If the user opened it, the profile pause is over.
+            cleanHomeInFront = false
             amazonHomeInFront = false
             handler.removeCallbacks(pauseReturn)
+            handler.removeCallbacks(clickProfile)
+            if (coverVisible) hideCoverSoon()
             if (isLaunchableApp(pkg)) clearProfilesPause()
             return
         }
 
+        cleanHomeInFront = false
+
         // Amazon's settings screens and menu helper live in the same package. Leave them alone.
-        if (lower.contains("settings") || lower.contains("menunavigationhelper")) return
+        if (lower.contains("settings") || lower.contains("menunavigationhelper")) {
+            if (coverVisible) hideCoverSoon()
+            return
+        }
         val isHome = cls.isEmpty() || lower.contains("homeactivity")
         if (!isHome) return
 
         amazonHomeInFront = true
+        cleanHomeInFront = false
+
+        // The profile picker just closed and Amazon's home came back. Return to Clean Home.
+        if (pickerSeen && profilesPauseActive()) {
+            pickerSeen = false
+            clearProfilesPause()
+            amazonHomeInFront = false
+            redirect(false)
+            return
+        }
 
         // The Profiles tile (or the 7 second hold) asked to stay on Amazon's screen for a short
         // time. When that time runs out, Clean Home comes back by itself.
@@ -193,9 +277,15 @@ class HomeWatcherService : AccessibilityService() {
             handler.removeCallbacks(pauseReturn)
             val left = pauseLeftMs()
             if (left > 0L) handler.postDelayed(pauseReturn, left + 50L)
+            if (autoClickProfile()) {
+                handler.removeCallbacks(clickProfile)
+                profileClickAttempts = 0
+                handler.postDelayed(clickProfile, 450L)
+            }
             return
         }
 
+        showCover()
         redirect(false)
     }
 
@@ -224,8 +314,9 @@ class HomeWatcherService : AccessibilityService() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         prefs.edit()
             .putLong(KEY_PAUSE_UNTIL, System.currentTimeMillis() + ESCAPE_PAUSE_MS)
+            .putLong(KEY_IGNORE_HOME, System.currentTimeMillis() + 2000L)
+            .putBoolean(KEY_AUTO_CLICK, false)
             .apply()
-        suppressHomeBroadcastUntil = SystemClock.elapsedRealtime() + 2500
         try {
             performGlobalAction(GLOBAL_ACTION_BACK)
         } catch (_: Exception) {
@@ -242,18 +333,32 @@ class HomeWatcherService : AccessibilityService() {
         }
     }
 
+    private fun prefs() = getSharedPreferences(PREFS, MODE_PRIVATE)
+
     private fun pauseLeftMs(): Long {
-        val until = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getLong(KEY_PAUSE_UNTIL, 0L)
+        val until = prefs().getLong(KEY_PAUSE_UNTIL, 0L)
         return (until - System.currentTimeMillis()).coerceAtLeast(0L)
     }
 
     private fun profilesPauseActive(): Boolean = pauseLeftMs() > 0L
 
+    private fun ignoreHomeBroadcastUntil(): Long = prefs().getLong(KEY_IGNORE_HOME, 0L)
+
+    private fun autoClickProfile(): Boolean = prefs().getBoolean(KEY_AUTO_CLICK, false)
+
+    private fun setAutoClickProfile(value: Boolean) {
+        prefs().edit().putBoolean(KEY_AUTO_CLICK, value).apply()
+    }
+
     private fun clearProfilesPause() {
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        if (prefs.getLong(KEY_PAUSE_UNTIL, 0L) != 0L) {
-            prefs.edit().putLong(KEY_PAUSE_UNTIL, 0L).apply()
+        handler.removeCallbacks(clickProfile)
+        profileClickAttempts = 0
+        val p = prefs()
+        if (p.getLong(KEY_PAUSE_UNTIL, 0L) != 0L || p.getBoolean(KEY_AUTO_CLICK, false)) {
+            p.edit()
+                .putLong(KEY_PAUSE_UNTIL, 0L)
+                .putBoolean(KEY_AUTO_CLICK, false)
+                .apply()
         }
     }
 
@@ -273,9 +378,9 @@ class HomeWatcherService : AccessibilityService() {
 
     private fun amazonHomeIntent(): Intent? {
         val candidates = listOf(
-            ComponentName("com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.HomeActivity_vNext"),
-            ComponentName("com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.HomeActivity"),
-            ComponentName("com.amazon.tahoe", "com.amazon.tahoe.ftv.HomeActivity")
+            ComponentName(AMAZON_LAUNCHER, "$AMAZON_LAUNCHER.ui.HomeActivity_vNext"),
+            ComponentName(AMAZON_LAUNCHER, "$AMAZON_LAUNCHER.ui.HomeActivity"),
+            ComponentName(KIDS_LAUNCHER, "$KIDS_LAUNCHER.ftv.HomeActivity")
         )
         for (candidate in candidates) {
             val present = try {
@@ -293,54 +398,123 @@ class HomeWatcherService : AccessibilityService() {
         return null
     }
 
-    /** Covers Amazon's home screen while Clean Home starts, so it does not flash on screen. */
-    private fun showCover() {
-        if (cover != null) return
+    /** Finds and presses the profile button on Amazon's home screen. */
+    private fun clickProfileNode(): Boolean {
+        return try {
+            for (w in windows) {
+                val root = w.root ?: continue
+                val pkg = root.packageName?.toString() ?: continue
+                if (pkg != AMAZON_LAUNCHER && pkg != KIDS_LAUNCHER) continue
+                val hit = findProfileNode(root, 0) ?: continue
+                var node: AccessibilityNodeInfo? = hit
+                while (node != null) {
+                    if (node.isClickable && node.isEnabled) {
+                        if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                    }
+                    node = node.parent
+                }
+            }
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun findProfileNode(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+        if (depth > 24) return null
+        val id = node.viewIdResourceName?.lowercase() ?: ""
+        val desc = node.contentDescription?.toString()?.lowercase() ?: ""
+        val text = node.text?.toString()?.lowercase() ?: ""
+        val label = "$desc $text".trim()
+        if (!id.contains("settings") && !label.contains("settings")) {
+            val looksProfile = id.contains("profile") ||
+                label.contains("who's watching") ||
+                label.contains("whos watching") ||
+                label.contains("switch profile") ||
+                label == "profiles" ||
+                label == "profile" ||
+                label.startsWith("profile ")
+            if (looksProfile) return node
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val hit = findProfileNode(child, depth + 1)
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    /** Keeps a hidden cover window attached, so showing it on a Home press is instant. */
+    private fun attachOverlay(): Boolean {
+        if (coverAdded) return true
         try {
-            val wm = getSystemService(WindowManager::class.java)
-            val view = View(this)
-            view.setBackgroundColor(COVER_COLOR)
+            val view = cover ?: View(this).apply {
+                setBackgroundColor(COVER_COLOR)
+                visibility = View.GONE
+            }
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.OPAQUE
             )
-            wm.addView(view, params)
+            val manager = getSystemService(WindowManager::class.java)
+            manager.addView(view, params)
+            wm = manager
             cover = view
-            handler.removeCallbacks(removeCover)
-            handler.postDelayed(removeCover, COVER_MAX_MS)
+            coverAdded = true
         } catch (_: Exception) {
-            cover = null
+            coverAdded = false
         }
+        return coverAdded
+    }
+
+    /** Covers Amazon's home screen while Clean Home starts, so it does not flash on screen. */
+    private fun showCover() {
+        if (!attachOverlay()) return
+        val view = cover ?: return
+        handler.removeCallbacks(coverTimeout)
+        handler.removeCallbacks(hideCoverSoon)
+        if (!coverVisible) {
+            try {
+                view.visibility = View.VISIBLE
+                coverVisible = true
+            } catch (_: Exception) {
+                coverVisible = false
+            }
+        }
+        handler.postDelayed(coverTimeout, COVER_MAX_MS)
     }
 
     private fun hideCover() {
-        val view = cover ?: return
-        cover = null
-        handler.removeCallbacks(removeCover)
-        try {
-            getSystemService(WindowManager::class.java).removeView(view)
-        } catch (_: Exception) {
+        handler.removeCallbacks(coverTimeout)
+        handler.removeCallbacks(hideCoverSoon)
+        val view = cover
+        if (view != null && coverVisible) {
+            try {
+                view.visibility = View.GONE
+            } catch (_: Exception) {
+            }
         }
+        coverVisible = false
     }
 
-    private fun redirect(fromUser: Boolean) {
-        val now = SystemClock.elapsedRealtime()
-        if (!fromUser && now - lastRedirectAt < 800) return
-        lastRedirectAt = now
+    private fun hideCoverSoon() {
+        handler.removeCallbacks(hideCoverSoon)
+        handler.postDelayed(hideCoverSoon, 120L)
+    }
 
-        val intent = Intent(this, HomeActivity::class.java).addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
-        )
+    private fun cleanHomeIntent(): Intent = Intent(this, HomeActivity::class.java).addFlags(
+        Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+    )
 
-        showCover()
-
+    private fun scheduleAlarm(intent: Intent) {
         // The system sends this alarm, so Fire OS does not hold it back after the Home button.
         try {
             val alarm = getSystemService(AlarmManager::class.java)
@@ -367,12 +541,27 @@ class HomeWatcherService : AccessibilityService() {
             }
         } catch (_: Exception) {
         }
+    }
 
+    private fun redirect(fromUser: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (!fromUser && now - lastRedirectAt < 800) {
+            if (cleanHomeInFront) hideCover()
+            return
+        }
+        lastRedirectAt = now
+
+        showCover()
+        val intent = cleanHomeIntent()
+        scheduleAlarm(intent)
         try {
             startActivity(intent)
         } catch (_: Exception) {
             // If the system blocks the start, stay on Amazon's screen. Nothing breaks.
         }
+        handler.removeCallbacks(reassert)
+        reassertCount = 0
+        handler.postDelayed(reassert, 600L)
     }
 
     override fun onInterrupt() {
@@ -382,25 +571,48 @@ class HomeWatcherService : AccessibilityService() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
         hideCover()
+        val view = cover
+        if (view != null && coverAdded) {
+            try {
+                getSystemService(WindowManager::class.java).removeViewImmediate(view)
+            } catch (_: Exception) {
+            }
+        }
+        coverAdded = false
+        cover = null
+        if (running === this) running = null
         try {
             unregisterReceiver(homePressedReceiver)
         } catch (_: Exception) {
         }
     }
 
-    private companion object {
-        const val AMAZON_LAUNCHER = "com.amazon.tv.launcher"
-        const val KIDS_LAUNCHER = "com.amazon.tahoe"
-        const val QUICKSETTINGS_PKG = "com.amazon.tv.quicksettings.ui"
-        const val SETTINGS_PKG = "com.amazon.tv.settings.v2"
-        const val HOME_PRESSED_ACTION = "com.amazon.tv.launcher.HOME_PRESSED"
-        const val HOME_PRESSED_ACTION_ALT = "amazon.intent.action.HOME_PRESSED"
-        const val ALARM_REQUEST_CODE = 41
-        const val HOLD_ESCAPE_MS = 7000L
-        const val ESCAPE_PAUSE_MS = 45_000L
-        const val COVER_MAX_MS = 2500L
-        const val COVER_COLOR = 0xFF0E1319.toInt()
+    companion object {
         const val PREFS = "clean_home"
         const val KEY_PAUSE_UNTIL = "profiles_pause_until"
+        const val KEY_IGNORE_HOME = "ignore_home_broadcast_until"
+        const val KEY_AUTO_CLICK = "profiles_auto_click"
+
+        @Volatile
+        private var running: HomeWatcherService? = null
+
+        /** Called by HomeActivity when it resumes, so the cover never stays on a black screen. */
+        fun onHomeShown() {
+            val service = running ?: return
+            service.handler.postDelayed({ service.hideCover() }, 120L)
+        }
+
+        private const val AMAZON_LAUNCHER = "com.amazon.tv.launcher"
+        private const val KIDS_LAUNCHER = "com.amazon.tahoe"
+        private const val PROFILE_PICKER_PKG = "com.amazon.ftv.profilepicker"
+        private const val QUICKSETTINGS_PKG = "com.amazon.tv.quicksettings.ui"
+        private const val SETTINGS_PKG = "com.amazon.tv.settings.v2"
+        private const val HOME_PRESSED_ACTION = "com.amazon.tv.launcher.HOME_PRESSED"
+        private const val HOME_PRESSED_ACTION_ALT = "amazon.intent.action.HOME_PRESSED"
+        private const val ALARM_REQUEST_CODE = 41
+        private const val HOLD_ESCAPE_MS = 7000L
+        private const val ESCAPE_PAUSE_MS = 45_000L
+        private const val COVER_MAX_MS = 1800L
+        private const val COVER_COLOR = 0xFF0E1319.toInt()
     }
 }

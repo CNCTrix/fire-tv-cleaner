@@ -83,7 +83,7 @@ updates and others) are shown for information only. The app does not turn them o
 Clean Home is a simple home screen for the TV. It is one APK with two parts:
 
 - **Home screen**: 8 apps per row with each app name below its icon. There is no box around the
-  apps: only the app logo and its name. Logos are see-through (50%) and the dark layer over the
+  apps: only the app logo and its name. Logos are see-through (80%) and the dark layer over the
   photo is light, so the backdrop photo shows through. The selected logo is bigger and solid. Every installed TV app with a launcher icon appears, plus a **Settings** tile (opens
   Fire TV Settings) and a **Profiles** tile (opens Fire TV profiles) first by default. Use the
   arrows to move, OK to open, Home to come back.
@@ -91,16 +91,19 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
   Use the arrows to move it to a new place. Press OK to save, or Back to cancel. The order is saved
   on the TV. Apps that are not in the saved order (for example a newly installed app) go at the
   end.
-- **Profiles**: Fire TV does not let other apps open its profile picker directly, so the
-  **Profiles** tile pauses the Home helper and opens Amazon's home screen. Pick a profile there
-  (the avatar or the profile menu), then press Home. Clean Home comes back with that profile.
-  Clean Home is installed and its helper is turned on for every Android user profile on the TV,
-  including Kids profiles where the TV allows sideloaded apps.
+- **Profiles**: the **Profiles** tile first tries to open Fire TV's profile picker page directly.
+  If Fire OS refuses (it protects that page), the tile pauses the Home helper, opens Amazon's
+  home screen and the helper presses the profile button there (a button with "profile" in its
+  name). When the picker closes, Clean Home comes back with the chosen profile. If the button is
+  not found, pick the profile on Amazon's screen yourself; Clean Home returns on the next Home
+  press or after 2 minutes. Clean Home is installed and its helper is turned on for every
+  Android user profile on the TV, including Kids profiles where the TV allows sideloaded apps.
 - **Home button**: one Home press returns to Clean Home from any app, including Clean Home
-  itself. While Clean Home starts, a dark cover hides Amazon's home screen so it does not flash.
-  Hold Home for 7 seconds to go back to Amazon's home screen. A single Home press returns to Clean
-  Home sooner; without a press, Clean Home returns by itself after 45 seconds. The Profiles tile
-  works the same way, with up to 2 minutes to pick a profile.
+  itself. A dark cover is ready in advance and shows at once on the Home-press broadcast, so a
+  light tap does not show Amazon's home screen. Hold Home for 7 seconds to go back to Amazon's
+  home screen. A single tap never goes native. A single Home press returns to Clean Home sooner;
+  without a press, Clean Home returns by itself after 45 seconds. The Profiles tile works the
+  same way, with up to 2 minutes to pick a profile.
 - **Backdrop photo (optional)**: choose a photo on the tablet and press **Send photo to TV**. The
   photo goes only to the TV's app folder
   (`/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`) and Clean Home shows it behind
@@ -113,8 +116,9 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
   Profiles tile or after a 7 second hold. A hold is detected through the Fire TV quick settings
   panel (or the older settings HUD) that Fire OS opens while Home is held: when that panel stays
   open for the rest of the 7 seconds, Clean Home returns to Amazon's home screen. Fire TV Settings
-  and other screens stay open. The helper reads no screen content and the Clean Home app has no
-  INTERNET permission. Fire OS holds back a normal app start for about 5 seconds after Home, so
+  and other screens stay open. The helper only checks window names and, for the Profiles tile,
+  looks for the profile button on Amazon's home screen. It stores no screen content and the Clean
+  Home app has no INTERNET permission. Fire OS holds back a normal app start for about 5 seconds after Home, so
   the helper also starts Clean Home through an alarm, which is not held back.
 
 When you press **Install Clean Home**, the tablet app:
@@ -260,9 +264,10 @@ Run this on the tablet after the install. The app is a debug build.
 9. **Rotation and background**: rotate the tablet while idle. The app starts disconnected and
    connects again when you press Connect. No crash.
 10. **Clean Home install**: press **Install Clean Home**. The status says Clean Home is installed and
-    turned on (it also says if a profile user could not be turned on). The TV shows the Clean Home
-    screen with 8 apps per row, names below, no boxes around the logos, and Settings and Profiles
-    tiles first. No ads, banners or Sponsored rows.
+    turned on (it also says if a profile user could not be turned on). If you already have Clean
+    Home, press **Reinstall Clean Home** so the helper binds again with the new version. The TV
+    shows the Clean Home screen with 8 apps per row, names below, no boxes around the logos, logos
+    at 80% opacity, and Settings and Profiles tiles first. No ads, banners or Sponsored rows.
 11. **Clean Home use**: press Home on the TV remote from another app. Clean Home comes back with
     little or no Amazon screen shown. Press the Settings tile. Fire TV Settings stays open (it must
     not bounce back to Clean Home). Open a few apps with OK. Press Back inside Clean Home; it stays
@@ -274,11 +279,13 @@ Run this on the tablet after the install. The app is a debug build.
     opens Clean Home with the photo showing through the light dark layer and the tiles; names still
     easy to read. Press **Remove photo from TV**; the plain dark background returns.
 14. **Amazon home escape hatch**: hold Home on the remote for about 7 seconds. The quick settings
-    panel may show while you hold. After 7 seconds Amazon's home screen shows. Press Home once to
-    return to Clean Home (or wait 45 seconds and Clean Home returns by itself).
-15. **Profiles**: press the Profiles tile. Amazon's home screen opens and stays. Pick another
-    profile (avatar or profile menu), then press Home. Clean Home comes back with that profile. Do
-    the same on a Kids profile if the TV allows Clean Home there.
+    panel may show while you hold. After 7 seconds Amazon's home screen shows. A light tap on Home
+    must return to Clean Home, not go native. Press Home once on Amazon's screen to return to Clean
+    Home (or wait 45 seconds and Clean Home returns by itself).
+15. **Profiles**: press the Profiles tile. The Fire TV profile picker page should open (or, if
+    Fire OS refuses, the profile button on Amazon's home screen is pressed for you). Pick another
+    profile. Clean Home should come back with that profile. Do the same on a Kids profile if the
+    TV allows Clean Home there.
 16. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
     the Home button opens Amazon's home screen again. Nothing else on the TV changed. The backdrop
     photo is gone with the app.
@@ -291,20 +298,22 @@ Run this on the tablet after the install. The app is a debug build.
 
 - The tablet app connected and worked on a Toshiba Fire TV (`TOSHIBA_50C350LU`, Fire OS 7.7.1.8) in
   version 1.0, and Clean Home 1.2 was seen working on the same TV. App reordering, the backdrop
-  photo, the 7-second Home hold, profiles, DNS ad blocking and the new 8-per-row layout are new
-  in versions 1.5/1.7 and have not yet been checked on a physical TV. Use the checklist above.
+  photo, the 7-second Home hold, instant Home cover, direct Profiles picker, DNS ad blocking and
+  the 8-per-row layout have not yet been checked on a physical TV. Use the checklist above.
 - Clean Home shows an orange hint at the top when the Home helper is off. Press **Reinstall
   Clean Home** on the tablet app to turn it back on.
-- Fire TV does not let other apps open its profile picker directly. The Profiles tile shows
-  Amazon's home screen for that reason. Kids profiles are separate Android users; the tablet app
-  tries to install and turn on Clean Home for each user, but a Kids profile may block sideloaded
-  apps.
+- Fire TV protects its profile picker page, so the direct start may be refused. The fallback
+  presses the profile button on Amazon's home screen; if Amazon's launcher does not give that
+  button a "profile" name, pick the profile by hand on Amazon's screen. Kids profiles are separate
+  Android users; the tablet app tries to install and turn on Clean Home for each user, but a Kids
+  profile may block sideloaded apps.
 - The 7-second Home hold depends on Fire OS opening its quick settings panel (or older settings
   HUD) while Home is held. On some builds the remote's Settings button opens the same panel, so
   leaving that panel open for 7 seconds also goes to Amazon's home screen. Press Home to return.
 - Returning from Amazon's home screen by pressing Home depends on Amazon's launcher sending its
-  Home-press broadcast. If a TV does not send it, open an app and press Home, or open Clean Home
-  from the Amazon Apps row.
+  Home-press broadcast. If a TV does not send it, the launcher window event still brings Clean
+  Home back. A 7-second hold and the Profiles tile are the only ways to stay on Amazon's home
+  screen (for 45 seconds and 2 minutes).
 - The Settings tile target (`MainSettingsActivity`) comes from reports for Fire OS 7 and needs a
   check on this TV.
 - The backdrop photo is pushed to the TV's app folder over ADB. If a TV refuses writes to that

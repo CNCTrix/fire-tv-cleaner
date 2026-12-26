@@ -111,6 +111,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        HomeWatcherService.onHomeShown()
         handler.post(clockTick)
         loadBackdrop()
         // Refresh the tile list: an app may have been installed or removed while away.
@@ -439,23 +440,51 @@ class HomeActivity : Activity() {
      * and profile menu live there. Pressing Home on that screen opens Clean Home again.
      */
     private fun openProfiles() {
+        val now = System.currentTimeMillis()
+        // Pause the Home helper and ignore Amazon's own Home broadcast for a moment.
+        prefs.edit()
+            .putLong(KEY_PAUSE_UNTIL, now + PROFILES_PAUSE_MS)
+            .putLong(KEY_IGNORE_HOME, now + 3000L)
+            .putBoolean(KEY_AUTO_CLICK, true)
+            .apply()
+
+        // First try Amazon's own profile picker screen by name.
+        val picker = Intent("com.amazon.tv.action.LAUNCH_PROFILE_PICKER")
+            .setComponent(ComponentName("com.amazon.ftv.profilepicker", "com.amazon.ftv.profilepicker.ui.PickerActivity"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = try {
+            startActivity(picker)
+            true
+        } catch (_: Exception) {
+            false
+        }
+        if (opened) {
+            Toast.makeText(this, "Opening Fire TV profiles…", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        // Fire OS refused. Open Amazon's home screen and press the profile button there.
         val intent = amazonHomeIntent()
         if (intent == null) {
+            prefs.edit()
+                .putLong(KEY_PAUSE_UNTIL, 0L)
+                .putBoolean(KEY_AUTO_CLICK, false)
+                .apply()
             Toast.makeText(this, "Could not open Fire TV Profiles.", Toast.LENGTH_SHORT).show()
             return
         }
-        prefs.edit()
-            .putLong(KEY_PAUSE_UNTIL, System.currentTimeMillis() + PROFILES_PAUSE_MS)
-            .apply()
         Toast.makeText(
             this,
-            "Pick a profile on Amazon's screen. Press Home to come back to Clean Home.",
+            "Opening Fire TV profiles. Press Home to come back to Clean Home.",
             Toast.LENGTH_LONG
         ).show()
         try {
             startActivity(intent)
         } catch (e: Exception) {
-            prefs.edit().putLong(KEY_PAUSE_UNTIL, 0L).apply()
+            prefs.edit()
+                .putLong(KEY_PAUSE_UNTIL, 0L)
+                .putBoolean(KEY_AUTO_CLICK, false)
+                .apply()
             Toast.makeText(
                 this,
                 "Could not open Fire TV Profiles: ${e.message ?: e.javaClass.simpleName}",
@@ -585,9 +614,11 @@ class HomeActivity : Activity() {
         const val KEY_ORDER = "tile_order"
         const val BACKDROP_NAME = "backdrop.jpg"
         const val LONG_PRESS_MS = 600L
-        const val ICON_ALPHA_IDLE = 0.5f
+        const val ICON_ALPHA_IDLE = 0.8f
         const val PROFILES_ID = "profiles"
         const val KEY_PAUSE_UNTIL = "profiles_pause_until"
+        const val KEY_IGNORE_HOME = "ignore_home_broadcast_until"
+        const val KEY_AUTO_CLICK = "profiles_auto_click"
         const val PROFILES_PAUSE_MS = 120_000L
     }
 }
