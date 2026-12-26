@@ -116,6 +116,35 @@ class HomeActivity : Activity() {
         // Refresh the tile list: an app may have been installed or removed while away.
         val focusedId = focusedTile()?.id
         refreshTiles(focusedId)
+        showHelperState()
+    }
+
+    /** Tells the user when the Home helper is not on, so Home goes to Amazon's screen. */
+    private fun showHelperState() {
+        if (movingIndex >= 0) return
+        if (helperEnabled()) {
+            if (hintView.text != getString(R.string.hint_default)) resetHint()
+        } else {
+            hintView.setTextColor(ContextCompat.getColor(this, R.color.accent))
+            hintView.text = getString(R.string.hint_helper_off)
+        }
+    }
+
+    private fun helperEnabled(): Boolean {
+        return try {
+            val enabled = Settings.Secure.getInt(
+                contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED
+            ) == 1
+            if (!enabled) return false
+            val list = Settings.Secure.getString(
+                contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            val full = "com.firetv.cleanhome/com.firetv.cleanhome.HomeWatcherService"
+            val short = "com.firetv.cleanhome/.HomeWatcherService"
+            list.split(":").any { it.trim() == full || it.trim() == short }
+        } catch (_: Exception) {
+            true
+        }
     }
 
     /**
@@ -556,7 +585,7 @@ class HomeActivity : Activity() {
         const val KEY_ORDER = "tile_order"
         const val BACKDROP_NAME = "backdrop.jpg"
         const val LONG_PRESS_MS = 600L
-        const val ICON_ALPHA_IDLE = 0.8f
+        const val ICON_ALPHA_IDLE = 0.5f
         const val PROFILES_ID = "profiles"
         const val KEY_PAUSE_UNTIL = "profiles_pause_until"
         const val PROFILES_PAUSE_MS = 120_000L

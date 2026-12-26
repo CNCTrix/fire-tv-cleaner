@@ -45,6 +45,7 @@ class HomeWatcherService : AccessibilityService() {
     private var suppressHomeBroadcastUntil = 0L
     private var panelVisible = false
     private var panelTimerArmed = false
+    private var amazonHomeInFront = false
     private val handler = Handler(Looper.getMainLooper())
     private val appCache = HashMap<String, Boolean>()
     private var cover: View? = null
@@ -59,6 +60,23 @@ class HomeWatcherService : AccessibilityService() {
 
     private val removeCover = Runnable {
         hideCover()
+    }
+
+    /** Brings Clean Home back when a Profiles pause or the 7 second hold runs out. */
+    private val pauseReturn: Runnable = object : Runnable {
+        override fun run() {
+            if (!amazonHomeInFront) return
+            val left = pauseLeftMs()
+            if (left > 0L) {
+                handler.postDelayed(this, left + 50L)
+                return
+            }
+            clearProfilesPause()
+            hideCover()
+            cancelPanelTimer()
+            panelVisible = false
+            redirect(true)
+        }
     }
 
     private val startAmazonHome = Runnable {
@@ -89,6 +107,8 @@ class HomeWatcherService : AccessibilityService() {
             hideCover()
             cancelPanelTimer()
             panelVisible = false
+            amazonHomeInFront = false
+            handler.removeCallbacks(pauseReturn)
             redirect(true)
         }
     }
@@ -126,12 +146,15 @@ class HomeWatcherService : AccessibilityService() {
             }
             cancelPanelTimer()
             panelVisible = false
+            amazonHomeInFront = false
+            handler.removeCallbacks(pauseReturn)
             clearProfilesPause()
             return
         }
 
         // The panel that Fire OS opens when Home is held (Quick Settings or the settings HUD).
         if (isLongPressPanel(pkg, lower)) {
+            amazonHomeInFront = false
             hideCover()
             if (!panelVisible) {
                 panelVisible = true
@@ -151,6 +174,8 @@ class HomeWatcherService : AccessibilityService() {
         val isLauncher = pkg == AMAZON_LAUNCHER || pkg == KIDS_LAUNCHER
         if (!isLauncher) {
             // Another app is in front. If the user opened it, the profile pause is over.
+            amazonHomeInFront = false
+            handler.removeCallbacks(pauseReturn)
             if (isLaunchableApp(pkg)) clearProfilesPause()
             return
         }
@@ -160,8 +185,16 @@ class HomeWatcherService : AccessibilityService() {
         val isHome = cls.isEmpty() || lower.contains("homeactivity")
         if (!isHome) return
 
-        // The Profiles tile (or the 7 second hold) asked to stay on Amazon's screen.
-        if (profilesPauseActive()) return
+        amazonHomeInFront = true
+
+        // The Profiles tile (or the 7 second hold) asked to stay on Amazon's screen for a short
+        // time. When that time runs out, Clean Home comes back by itself.
+        if (profilesPauseActive()) {
+            handler.removeCallbacks(pauseReturn)
+            val left = pauseLeftMs()
+            if (left > 0L) handler.postDelayed(pauseReturn, left + 50L)
+            return
+        }
 
         redirect(false)
     }
@@ -209,11 +242,13 @@ class HomeWatcherService : AccessibilityService() {
         }
     }
 
-    private fun profilesPauseActive(): Boolean {
+    private fun pauseLeftMs(): Long {
         val until = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getLong(KEY_PAUSE_UNTIL, 0L)
-        return until > System.currentTimeMillis()
+        return (until - System.currentTimeMillis()).coerceAtLeast(0L)
     }
+
+    private fun profilesPauseActive(): Boolean = pauseLeftMs() > 0L
 
     private fun clearProfilesPause() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -362,7 +397,7 @@ class HomeWatcherService : AccessibilityService() {
         const val HOME_PRESSED_ACTION_ALT = "amazon.intent.action.HOME_PRESSED"
         const val ALARM_REQUEST_CODE = 41
         const val HOLD_ESCAPE_MS = 7000L
-        const val ESCAPE_PAUSE_MS = 10 * 60 * 1000L
+        const val ESCAPE_PAUSE_MS = 45_000L
         const val COVER_MAX_MS = 2500L
         const val COVER_COLOR = 0xFF0E1319.toInt()
         const val PREFS = "clean_home"

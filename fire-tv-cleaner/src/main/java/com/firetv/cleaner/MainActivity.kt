@@ -130,6 +130,8 @@ class MainActivity : AppCompatActivity() {
         val parts = current.split(":").map { it.trim() }
             .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
         val updated = if (CLEAN_SERVICE in parts) parts else parts + CLEAN_SERVICE
+        // Toggle accessibility off and on so the TV binds the helper again after an update.
+        adb.shell("settings --user $userId put secure accessibility_enabled 0")
         adb.shell("settings --user $userId put secure enabled_accessibility_services ${updated.joinToString(":")}")
         adb.shell("settings --user $userId put secure accessibility_enabled 1")
     }
