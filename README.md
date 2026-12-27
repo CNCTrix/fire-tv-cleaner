@@ -1,60 +1,501 @@
-# Fire TV Cleaner
+# Fire TV Cleaner & Clean Home
 
-A small Android app for a tablet or phone. It connects to your Fire TV over ADB on your own Wi-Fi
-and turns off Amazon ads, ad tracking and shopping prompts. It can also install **Clean Home**, a
-simple no-ad home screen for the TV, and turn on optional **DNS ad blocking**. No computer is needed,
-no root, and every change can be reversed.
+This repository has two Android tools for **Fire TV** and **Fire TV Stick** devices that run
+**Fire OS** (Amazon's Android-based system):
 
-- Kotlin and AndroidX only. No Google Play services, no Firebase, no ads, no analytics, no background
-  services in the tablet app.
-- Minimum Android: 8.0 (API 26). Compile / target: API 36 (AGP 8.13.2, Gradle 8.13, Kotlin 2.2.20,
-  JDK 17).
-- The ADB client is [dadb](https://github.com/mobile-dev-inc/dadb) 2.0.0 (Apache 2.0). The app talks
-  the ADB protocol directly on TCP port 5555.
-- The app keeps its own ADB key in private app storage (`filesDir/adb/adbkey`). It is never shared.
+- **Fire TV Cleaner** is an Android tablet or phone app. It connects to your Fire TV over your
+  home Wi-Fi and turns off Amazon ads, ad tracking and shopping prompts. It can also install
+  **Clean Home**, a simple no-ad home screen, send a private backdrop photo, and turn on optional
+  DNS ad blocking.
+- **Clean Home** is a home screen for the TV. It makes your Fire TV or Fire TV Stick look and work
+  more like an **Android phone or iPhone/iPad home screen**: a clean grid of app icons with names,
+  no ads, no sponsored rows, and your open apps at the top-left.
 
-## Repository layout
+No root. No computer is needed for the Android app. Every change is safe and can be reversed.
+You can do the same work from an **Android tablet, Android phone, Windows PC, Mac, Linux computer,
+Chromebook, iPhone or iPad**.
+
+> ## It does NOT work on Vega OS
+> **Only Fire OS devices work.** Vega OS is Amazon's newer, Linux-based Fire TV system. It is not
+> Android. It has **no ADB debugging**, **no sideloading**, and **no Android apps**.
+> Devices that run **Vega OS** include the **Fire TV Stick 4K Select (2025)**, the **Fire TV Stick
+> HD (2026)**, the **Fire TV Stick 4K (3rd Gen, 2026)** and other new Fire TV Streaming Media
+> Player models. Amazon says future Fire TV Sticks will use Vega OS.
+>
+> **How to check:** on the TV open **Settings → My Fire TV → About**. If it shows **Fire OS 7**,
+> **Fire OS 8** or another **Fire OS** version, this project works. If it shows **Vega OS**, stop:
+> nothing in this repository can be installed or used on it.
+>
+> If **Developer Options** shows **Developer Mode** and has **no ADB debugging** switch, the TV is
+> on Vega OS.
+
+## Choose your device
+
+Pick the device you want to use. Each choice jumps to its own steps.
+
+| Your device | What you use | What you can do |
+| --- | --- | --- |
+| **[Android tablet or phone](#android-tablet-or-phone-easiest)** | Fire TV Cleaner app (no computer) | Everything, with buttons |
+| **[Windows PC](#windows-pc)** | ADB in PowerShell or Command Prompt | Everything, with ADB commands |
+| **[Mac](#mac)** | ADB in Terminal | Everything, with ADB commands |
+| **[Linux](#linux)** | ADB in Terminal | Everything, with ADB commands |
+| **[Chromebook](#chromebook)** | Linux terminal on ChromeOS | Everything, with ADB commands |
+| **[iPhone or iPad](#iphone-or-ipad)** | A third-party App Store ADB app | Everything, with ADB commands |
+
+All choices use the same Fire TV features and the same safe, reversible changes. The Android app
+is the easiest way. The other devices use the same ADB commands that the Android app runs.
+
+## Step 1: Turn on ADB on your Fire TV or Fire TV Stick
+
+Do this first, on every path.
+
+1. **Check that the TV runs Fire OS, not Vega OS.** Go to **Settings → My Fire TV → About**.
+   If it says Vega OS, stop. This project does not work there.
+2. **Show Developer Options on newer models (Fire OS 8, and newer Fire OS 7 builds):**
+   - Open **Settings → My Fire TV → About** (on some Fire TV smart TVs the menu is
+     **Settings → Device & Software → About**).
+   - Highlight the row with your **device name**, for example **Fire TV Stick 4K Max**,
+     **Fire TV Stick**, **Fire TV Cube** or **Your TV**. Do not pick Network or Serial Number.
+   - Press the remote's **Select (center)** button **7 times quickly**. A counter appears:
+     "You are now 3 steps away from being a developer", then "You are now a developer".
+   - Press **Back** one time.
+3. **Open Developer Options:**
+   - On newer models it now appears at **Settings → My Fire TV → Developer Options** (or
+     **Device & Software → Developer Options**).
+   - On older Fire OS 6 and Fire OS 7 models it is already in **Settings → My Fire TV** (or
+     **Device** / **Device & Software**) without the 7 presses.
+   - If Developer Options is still missing, sign in to your Amazon account on the primary profile
+     and try again. Some Fire TV smart TVs need this first.
+4. **Turn on ADB debugging:** open **Developer Options** and switch **ADB Debugging** to **ON**.
+   If the TV asks to allow ADB on your Wi-Fi network, choose **Allow** (and turn on "Always allow"
+   if it is offered). If you plan to sideload the Android app, also turn on **Apps from Unknown
+   Sources** (called **Install unknown apps** on some models).
+5. **Find the TV's IP address:** go to **Settings → My Fire TV → About → Network**. Write down
+   the IP address, for example `192.168.1.50`. The ADB port is `5555`.
+6. Keep the device you use for the steps on the **same Wi-Fi network** as the Fire TV.
+7. On the first connection from any device, the TV shows an **"Allow ADB debugging?"** question.
+   Choose **Always allow** and press **OK** with the TV remote.
+
+If you see **Developer Mode** but **no ADB debugging** switch, the device is on Vega OS. It cannot
+be used with this project.
+
+## What Clean Home does on your TV (phone-style layout)
+
+Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean layout like an
+**Android phone or iPhone/iPad home screen**:
+
+- **App grid layout:** apps appear as a grid of icons with their names below, **8 apps per row**,
+  like a phone's app drawer or home screen. There are no boxes around the icons, no banners and no
+  "Sponsored" rows. Logos are see-through (80%) and the selected app gets bigger and solid.
+- **Clock and date:** a simple clock and date sit at the top, with a one-line hint for the remote.
+- **No ads or recommendations:** Clean Home shows only your apps, plus a **Settings** tile (opens
+  Fire TV Settings) and a **Profiles** tile (opens Fire TV profiles). Every installed TV app stays
+  reachable. Apps are in alphabetical order at first, and you can move them.
+- **Open apps at the top-left (like recent apps):** pressing **Home** on Fire TV does not close an
+  app; it keeps running in the background. Clean Home remembers the apps you open and leave with
+  the Home button and moves them to the **front of the grid**, newest first, up to 6. Each shows a
+  small **OPEN** badge below its name. Press **OK** on it to go back to the app. **Hold OK** for
+  about half a second to stop it: Clean Home pauses the sound, sends the pause and stop media
+  keys, asks the TV to close its background work, and the app goes back to its saved place in the
+  grid. If an app keeps playing sound, the badge says **NOW PLAYING** instead. Open apps are kept
+  separately for each Fire TV profile, so profile B does not show profile A's open apps.
+- **Your own app order, for each profile:** hold **OK** on any normal app for about half a second
+  until the hint says "Moving …". Use the arrows to move it, press **OK** to save, or **Back** to
+  cancel. Each Fire TV profile keeps its own order. Clean Home reads the profile you pick in the
+  Fire TV profile picker and stores the order under that name. When the order changes with a new
+  profile, it shows "App order for profile: `<name>`". In version 2.1 all saved orders were cleared
+  one time, so every profile started again with the default order: Settings, Profiles, then apps A
+  to Z. Newly installed apps go at the end.
+- **Profiles tile:** opens Fire TV's profile picker page. If Fire OS refuses the direct start, the
+  tile opens Amazon's home screen and the helper presses the profile button there for you. When
+  the picker closes, Clean Home comes back with the chosen profile. Kids profiles are separate
+  Android users; the tablet app turns Clean Home on for every user it can.
+- **Home button:** one press of **Home** returns to Clean Home from any app, including Clean Home
+  itself. A dark cover is ready in advance, so a light tap does not show Amazon's home screen.
+  **Hold Home for about 7 seconds** to go back to Amazon's home screen (the escape hatch). Press
+  **Home** once to come back to Clean Home, or Clean Home returns by itself after 45 seconds. The
+  Profiles tile works the same way, with up to 2 minutes to pick a profile.
+- **Backdrop photo (optional):** choose a photo on the tablet and press **Send photo to TV**, or
+  push it with ADB. It goes only to the TV's app folder
+  (`/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`). Clean Home shows it behind the
+  apps with a light dark layer so the names stay easy to read. The photo is **not in the APK and
+  never goes to GitHub**. Remove it at any time; removing Clean Home also removes it.
+- **Why it needs a helper:** Fire OS ignores the default-launcher setting, so Clean Home cannot
+  replace the launcher the normal way. Instead a small **Home helper** (an Accessibility service)
+  watches for Amazon's home screen or the Home button and opens Clean Home at once. Amazon's home
+  screen stays installed. That is why holding Home for 7 seconds still works, and why removing
+  Clean Home puts everything back.
+- **Clean Home has no INTERNET permission.** It never uses the network. The Android cleaner app
+  only talks to your TV over your own Wi-Fi.
+
+### Ads, tracking and shopping turned off
+
+The Android app (and the ADB commands below) can turn off **12 Amazon packages** that are safe to
+disable. They cover the Fire TV home screen ads, autoplay trailers, shopping prompts, the
+advertising ID, usage measurement, log uploaders and network diagnostics. The full list is in
+[Safe list of packages](#safe-list-of-packages).
+
+- All 12 are checked by default. Clear a box (or skip a command) to keep that item on.
+- The app reads the TV's package list again and reports what turned off. A package that Amazon
+  protects is shown as "Not turned off: … Amazon protects this package on your TV."
+- Press **Restore all** (or run the `pm enable` commands) to turn them all back on.
+- It **never** uninstalls Amazon packages and **never** touches the home screen package, Settings,
+  the Appstore, account services or system updates.
+- A factory reset also brings every package back.
+
+### DNS ad blocking (optional)
+
+Turns on Android's **Private DNS** (DNS-over-TLS) on the TV and points it at **AdGuard DNS**
+(`dns.adguard-dns.com`). It blocks known ad and tracker domains for the whole TV, in apps and web
+pages, not only on the home screen. It needs Fire OS 7 or newer (Android 9 or newer). The app saves
+the old values first, and turns the change back off by itself if the TV cannot look up names.
+Some ads come from the same servers as normal content and still load, so results differ by app and
+model. Do not combine it with a VPN or another custom DNS without checking the TV still has
+internet.
+
+### Remove Clean Home
+
+**Remove Clean Home** (or the commands below) turns off only our Home helper and media listener
+for every Android user, puts the saved alarm setting back, uninstalls Clean Home and shows Amazon's
+home screen again. Your apps, Amazon's home screen and all packages stay as they are. The backdrop
+photo is removed with the app.
+
+### Done by hand on the TV (ADB cannot change these)
+
+These are Amazon account settings, so set them on the TV with the remote:
+
+- **Settings → Preferences → Featured Content:** turn **Allow Video Autoplay** and
+  **Allow Audio Autoplay** OFF.
+- **Settings → Preferences → Privacy Settings:** turn **Device Usage Data**, **Collect App Usage
+  Data** and **Interest-Based Ads** OFF.
+
+## Android tablet or phone (easiest)
+
+The Fire TV Cleaner app is an Android app (Android 8.0 or newer). It does all the steps with
+buttons. You do **not** need a computer.
+
+1. **Turn on ADB on the Fire TV** with [Step 1](#step-1-turn-on-adb-on-your-fire-tv-or-fire-tv-stick).
+   Write down the TV's IP address.
+2. **Download the app on the tablet or phone:**
+
+   ```
+   https://github.com/CNCTrix/fire-tv-cleaner/raw/main/dist/fire-tv-cleaner-debug.apk
+   ```
+
+   Open the address in the tablet's browser. If asked, allow your browser to install unknown apps
+   (**Settings → Apps → your browser → Install unknown apps → Allow**). Open the downloaded APK
+   and tap **Install**. The Downloader app on Fire TV also works, if you prefer.
+3. **Connect:** open **Fire TV Cleaner**, enter the TV's IP address (for example `192.168.1.50`)
+   and tap **Connect**. Choose **Always allow** on the TV when the ADB question appears. The app
+   shows the TV model and Fire OS version and "Connected to `<ip>`:5555."
+4. **Turn off ads and tracking:** the safe list shows the packages on your TV with checkboxes. Keep
+   the boxes you want. Tap **Turn off ads and tracking**. The app reports how many turned off.
+5. **Install Clean Home:** tap **Install Clean Home** (or **Reinstall Clean Home** after each
+   tablet update; the TV does not get the new Clean Home until you press this). Press **Home** on
+   the TV remote to open Clean Home.
+6. **Optional backdrop photo:** tap **Choose photo**, pick a photo, then tap **Send photo to TV**.
+   **Remove photo from TV** restores the plain dark background.
+7. **Optional DNS ad blocking:** tap **Turn on DNS ad blocking**. **Turn off DNS ad blocking** puts
+   the old DNS setting back.
+8. **To undo:** tap **Restore all** to turn the safe packages back on, **Turn off DNS ad blocking**
+   to undo DNS, and **Remove Clean Home** to return to Amazon's home screen.
+
+The app keeps its own ADB key in private app storage. It has no analytics, no ads and no background
+services. It only connects to the TV over your home Wi-Fi.
+
+## Windows PC
+
+1. **Install ADB (Android platform-tools).** Pick one:
+   - Open **PowerShell** and run `winget install --id Google.PlatformTools -e`, or
+   - Download the Platform-Tools zip from
+     <https://developer.android.com/tools/releases/platform-tools>, unzip it, and open
+     **PowerShell** or **Command Prompt** in that folder (so `adb.exe` can be found).
+2. **Turn on ADB on the Fire TV** with [Step 1](#step-1-turn-on-adb-on-your-fire-tv-or-fire-tv-stick).
+   Keep the PC and TV on the same Wi-Fi.
+3. **Download Clean Home (only if you want the home screen):**
+
+   ```
+   https://github.com/CNCTrix/fire-tv-cleaner/raw/main/dist/clean-home-debug.apk
+   ```
+
+   Save it in the folder where you run `adb`, for example as `clean-home-debug.apk`.
+4. **Connect:** in PowerShell or Command Prompt run (use your TV's IP):
+
+   ```
+   adb connect 192.168.1.50:5555
+   ```
+
+   Choose **Always allow** and **OK** on the TV when the ADB question appears. Check with
+   `adb devices`; the TV must show as `device`.
+5. **Use the features:** follow [ADB commands](#adb-commands-for-windows-mac-linux-chromebook-and-iphoneipad)
+   below. They do the same changes as the Android app.
+
+## Mac
+
+1. **Install ADB:** open **Terminal** and run `brew install --cask android-platform-tools`
+   (Homebrew), or download the Platform-Tools zip from
+   <https://developer.android.com/tools/releases/platform-tools>, unzip it and run `./adb` from
+   that folder.
+2. **Turn on ADB on the Fire TV** with [Step 1](#step-1-turn-on-adb-on-your-fire-tv-or-fire-tv-stick).
+   Keep the Mac and TV on the same Wi-Fi.
+3. **Download Clean Home (only if you want the home screen):**
+
+   ```
+   https://github.com/CNCTrix/fire-tv-cleaner/raw/main/dist/clean-home-debug.apk
+   ```
+
+4. **Connect:** run (use your TV's IP):
+
+   ```
+   adb connect 192.168.1.50:5555
+   ```
+
+   Choose **Always allow** and **OK** on the TV. Check with `adb devices`.
+5. **Use the features:** follow [ADB commands](#adb-commands-for-windows-mac-linux-chromebook-and-iphoneipad)
+   below.
+
+## Linux
+
+1. **Install ADB:** open a terminal and run `sudo apt update && sudo apt install -y adb`
+   (Debian/Ubuntu), or `sudo dnf install android-tools` (Fedora), or install `android-tools` from
+   your distribution.
+2. **Turn on ADB on the Fire TV** with [Step 1](#step-1-turn-on-adb-on-your-fire-tv-or-fire-tv-stick).
+   Keep the Linux computer and TV on the same Wi-Fi.
+3. **Download Clean Home (only if you want the home screen):**
+
+   ```
+   https://github.com/CNCTrix/fire-tv-cleaner/raw/main/dist/clean-home-debug.apk
+   ```
+
+4. **Connect:** run (use your TV's IP):
+
+   ```
+   adb connect 192.168.1.50:5555
+   ```
+
+   Choose **Always allow** and **OK** on the TV. Check with `adb devices`.
+5. **Use the features:** follow [ADB commands](#adb-commands-for-windows-mac-linux-chromebook-and-iphoneipad)
+   below.
+
+## Chromebook
+
+1. **Turn on the Linux terminal:** open **Settings → About ChromeOS → Developers → Linux
+   development environment** and turn it on (if it is not on already). Open the **Terminal** app.
+2. **Install ADB** in the Linux terminal:
+
+   ```
+   sudo apt update && sudo apt install -y adb
+   ```
+
+3. **Turn on ADB on the Fire TV** with [Step 1](#step-1-turn-on-adb-on-your-fire-tv-or-fire-tv-stick).
+   Keep the Chromebook and TV on the same Wi-Fi.
+4. **Download Clean Home (only if you want the home screen)** with Chrome from:
+
+   ```
+   https://github.com/CNCTrix/fire-tv-cleaner/raw/main/dist/clean-home-debug.apk
+   ```
+
+   In the Linux terminal, use `adb install -r /mnt/chromeos/MyFiles/Downloads/clean-home-debug.apk`
+   or copy the file into the Linux files.
+5. **Connect:** in the Linux terminal run (use your TV's IP):
+
+   ```
+   adb connect 192.168.1.50:5555
+   ```
+
+   Choose **Always allow** and **OK** on the TV. Check with `adb devices`.
+6. **Use the features:** follow [ADB commands](#adb-commands-for-windows-mac-linux-chromebook-and-iphoneipad)
+   below. If your Chromebook already sideloads Android APKs, you can also try the
+   [Android tablet or phone](#android-tablet-or-phone-easiest) steps.
+
+## iPhone or iPad
+
+There is no iPhone or iPad version of the Fire TV Cleaner app in this repository. iOS cannot run
+the `.apk` app. You can still do the same steps with a **third-party ADB app from the App Store**
+that supports **ADB shell**, **APK install** and **file upload** over Wi-Fi. Examples at the time of
+writing are PocketADB, atvTools and ADBox. These apps are not made or tested by this project; check
+that the app supports your iOS version and Fire TV.
+
+1. **Turn on ADB on the Fire TV** with [Step 1](#step-1-turn-on-adb-on-your-fire-tv-or-fire-tv-stick).
+   Put the iPhone or iPad on the same Wi-Fi.
+2. **Install an ADB app** from the App Store and open it.
+3. **Add the Fire TV** by its IP address, with port `5555` (for example `192.168.1.50:5555`).
+   Choose **Always allow** and **OK** on the TV.
+4. **Do the features** with the app:
+   - For debloat, Clean Home setup, DNS and removal: open the app's **Shell** screen and type the
+     commands from [ADB commands](#adb-commands-for-windows-mac-linux-chromebook-and-iphoneipad)
+     below. In an ADB app, type the part after `adb shell` (for example
+     `pm disable-user --user 0 com.amazon.tv.acr`).
+   - For Clean Home: use the app's **Install APK** button with
+     <https://github.com/CNCTrix/fire-tv-cleaner/raw/main/dist/clean-home-debug.apk> (or download
+     the APK in Safari first).
+   - For the backdrop photo: use the app's file upload to put the photo at
+     `/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`.
+5. If you cannot use an ADB app, use an Android tablet or phone with the Fire TV Cleaner app, or a
+   computer with the steps above.
+
+## ADB commands for Windows, Mac, Linux, Chromebook and iPhone/iPad
+
+Run these after `adb connect <tv-ip>:5555` works. On a computer, run them in the terminal. On
+iPhone or iPad, type the part after `adb shell` into the ADB app's shell screen. Use your real TV
+IP address, for example `192.168.1.50`.
+
+### Turn off ads, tracking and shopping
+
+Run these 12 lines. You can remove any line to keep that package on.
 
 ```
-settings.gradle.kts             one Gradle project, modules :fire-tv-cleaner and :clean-home
-build.gradle.kts                plugin versions
-fire-tv-cleaner/                tablet app module (code, layout, icon, bundled clean-home.apk)
-clean-home/                     Clean Home TV home screen module (no INTERNET permission)
-dist/fire-tv-cleaner-debug.apk  ready-to-install tablet APK (includes Clean Home inside)
-DADB-LICENSE.txt                Apache 2.0 license of the dadb library
+adb shell pm disable-user --user 0 com.amazon.tv.acr
+adb shell pm disable-user --user 0 com.amazon.tv.fw.metrics
+adb shell pm disable-user --user 0 com.amazon.wirelessmetrics.service
+adb shell pm disable-user --user 0 com.amazon.perfcollection
+adb shell pm disable-user --user 0 com.amazon.dp.logger
+adb shell pm disable-user --user 0 com.amazon.logan
+adb shell pm disable-user --user 0 com.amazon.neo.minerva.logcat
+adb shell pm disable-user --user 0 com.amazon.connectivitydiag
+adb shell pm disable-user --user 0 com.amazon.hybridadidservice
+adb shell pm disable-user --user 0 com.amazon.kso.blackbird
+adb shell pm disable-user --user 0 com.amazon.sneakpeek
+adb shell pm disable-user --user 0 com.amazon.shoptv.client
 ```
 
-`clean-home-debug.apk` is built from `:clean-home` and copied into
-`fire-tv-cleaner/src/main/assets/clean-home.apk` during the build. The tablet app pushes that APK
-to the TV over ADB. You do not install it by hand.
+To turn them all back on, run the same lines with `pm enable --user 0` instead of
+`pm disable-user --user 0`. The app also tries `pm enable <package>` (without `--user 0`) if the
+first form fails.
 
-## What it does
+### Install or reinstall Clean Home
 
-1. You enter the Fire TV IP address (for example `192.168.1.50`). The app connects to port 5555.
-2. On the first connection, the Fire TV shows an **"Allow ADB debugging?"** question. Choose
-   **Always allow** with the TV remote.
-3. The app shows the connected TV and lists its Amazon packages in plain words:
-   - **Ads, tracking and shopping (safe to turn off)**: 12 packages with a checkbox each. All are
-     checked by default. Clear a box to keep that item on.
-   - **Other Amazon packages on this TV**: a read-only list of the other Amazon packages with a plain
-     name and note, and whether each is On or Off.
-4. Press **Turn off ads and tracking**. The app runs `pm disable-user --user 0 <package>` for each
-   selected package. It then reads the package list again and reports how many turned off. A package
-   that Amazon protects is reported as "Not turned off: … Amazon protects this package on your TV."
-5. Press **Restore all** at any time. The app runs `pm enable --user 0 <package>` for every package
-   in the safe list that is off. The TV returns to its normal state.
-6. **Clean home screen**: press **Install Clean Home** to install the bundled home screen on the TV
-   and turn on its Home helper. You can rearrange the apps with the TV remote and send a private
-   backdrop photo from the tablet. Press **Remove Clean Home** to remove it and return to Amazon's
-   home screen.
-7. **DNS ad blocking (optional)**: press **Turn on DNS ad blocking** to set Private DNS on the TV to
-   AdGuard DNS. Press **Turn off DNS ad blocking** to restore the previous DNS setting.
+1. Install the APK you downloaded (`clean-home-debug.apk`):
 
-The app only disables packages for user 0 (`disable-user`). It never uninstalls Amazon packages and
-it never touches the home screen package, Settings, the Appstore, account services or system
-updates. A factory reset also brings every package back.
+   ```
+   adb install -r clean-home-debug.apk
+   ```
 
-### The safe list
+2. **Turn on the Home helper.** First read the current accessibility list so you keep any other
+   services:
+
+   ```
+   adb shell settings get secure enabled_accessibility_services
+   ```
+
+   - If the result is `null` or empty, use:
+     `com.firetv.cleanhome/com.firetv.cleanhome.HomeWatcherService`
+   - If it lists other services, add Clean Home after a colon, for example:
+     `com.other.app/com.other.app.Service:com.firetv.cleanhome/com.firetv.cleanhome.HomeWatcherService`
+
+   Then store that value and turn accessibility on (replace `<value>` with the text above):
+
+   ```
+   adb shell settings put secure accessibility_enabled 0
+   adb shell settings put secure enabled_accessibility_services "<value>"
+   adb shell settings put secure accessibility_enabled 1
+   ```
+
+   Turning accessibility off and on makes Fire OS bind the helper again after an update.
+
+3. **Turn on the media listener** (optional, for the NOW PLAYING badge). Read the current list
+   first:
+
+   ```
+   adb shell settings get secure enabled_notification_listeners
+   ```
+
+   Add `com.firetv.cleanhome/com.firetv.cleanhome.MediaListenerService` to the list with a colon,
+   or use it alone if the result was `null`. Then store it:
+
+   ```
+   adb shell settings put secure enabled_notification_listeners "<value>"
+   ```
+
+4. **Let the helper's alarm fire at once.** Fire OS holds back an app start for about 5 seconds
+   after the Home button. Read the current value first and write it down so you can restore it
+   later:
+
+   ```
+   adb shell settings get global alarm_manager_constants
+   ```
+
+   - If the result is `null`, use `min_futurity=0`.
+   - If it has other values (for example `min_futurity=5000,...`), keep them and set
+     `min_futurity=0` in the same line.
+
+   Then put that value and start Clean Home:
+
+   ```
+   adb shell settings put global alarm_manager_constants "<value>"
+   adb shell am start -n com.firetv.cleanhome/.HomeActivity
+   ```
+
+5. **Kids profiles (optional):** adult profiles share Android user 0, so the steps above cover
+   them. Kids profiles are separate Android users. List users with `adb shell pm list users`, then
+   for each user id other than 0 run `adb shell pm install-existing --user <id>
+   com.firetv.cleanhome` and repeat the accessibility and media listener steps with `--user <id>`
+   after `settings`. Kids profiles may block sideloaded apps.
+
+### Add a backdrop photo
+
+Put a JPEG at the TV's Clean Home folder and open Clean Home. The folder is created when Clean Home
+runs the first time.
+
+```
+adb shell mkdir -p /sdcard/Android/data/com.firetv.cleanhome/files
+adb push my-photo.jpg /sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg
+adb shell am start -n com.firetv.cleanhome/.HomeActivity
+```
+
+To remove the photo: `adb shell rm /sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`
+then open Clean Home again. The photo stays only on your TV.
+
+### DNS ad blocking (optional)
+
+1. Read and write down the current values:
+   ```
+   adb shell settings get global private_dns_mode
+   adb shell settings get global private_dns_specifier
+   ```
+2. Turn on AdGuard DNS:
+   ```
+   adb shell settings put global private_dns_mode hostname
+   adb shell settings put global private_dns_specifier dns.adguard-dns.com
+   ```
+3. Check that the TV can still look up names:
+   ```
+   adb shell ping -c 1 -w 3 example.com
+   ```
+   If it fails with "unknown host", "bad address" or "cannot resolve", turn it back off with the
+   old values from step 1 (see below). The Android app does this check and rollback by itself.
+4. To turn it off, put the old values back. If an old value was `null`, delete that setting:
+   ```
+   adb shell settings put global private_dns_mode <old-mode-or-opportunistic>
+   adb shell settings put global private_dns_specifier <old-specifier>
+   ```
+   or
+   ```
+   adb shell settings delete global private_dns_mode
+   adb shell settings delete global private_dns_specifier
+   ```
+
+### Remove Clean Home
+
+1. Remove `com.firetv.cleanhome/com.firetv.cleanhome.HomeWatcherService` from
+   `enabled_accessibility_services` (keep other services). If nothing is left, delete the setting
+   and set `accessibility_enabled 0`. Repeat for each user id if you turned it on for Kids
+   profiles.
+2. Remove `com.firetv.cleanhome/com.firetv.cleanhome.MediaListenerService` from
+   `enabled_notification_listeners` (or delete the setting if nothing is left).
+3. Put the original `alarm_manager_constants` value back, or delete it if it was `null` before:
+   ```
+   adb shell settings put global alarm_manager_constants "<original-value>"
+   ```
+   or `adb shell settings delete global alarm_manager_constants`.
+4. Uninstall Clean Home and show Amazon's home screen:
+   ```
+   adb shell pm uninstall com.firetv.cleanhome
+   adb shell input keyevent 3
+   ```
+   The backdrop photo is removed with the app.
+
+## Safe list of packages
 
 These 12 packages are tested safe to disable on Fire OS 7 (source:
 [jannikloehr/debloatfiretv](https://github.com/jannikloehr/debloatfiretv), tested on Fire OS 7.7.1.7;
@@ -76,295 +517,138 @@ also listed by other Fire OS 7 debloat lists):
 | `com.amazon.shoptv.client` | Shopping on TV | Amazon shopping overlays and prompts |
 
 Other Amazon packages (Prime Video, Appstore, Silk, Amazon Music, Amazon Photos, Alexa, system
-updates and others) are shown for information only. The app does not turn them off.
+updates and others) are shown for information only and are not turned off.
 
-## Clean Home (optional)
+## Safety and what does not change
 
-Clean Home is a simple home screen for the TV. It is one APK with two parts:
+- **No root.** Everything uses the normal ADB debugging that you turn on in Developer Options.
+- **Amazon's home screen stays installed.** Clean Home covers it while installed. Holding Home
+  for 7 seconds, pressing Remove Clean Home, or deleting the app brings Amazon's home screen back.
+- **Every app and package can be restored.** The safe packages turn back on with Restore all or the
+  `pm enable` commands. DNS goes back to its old value. Clean Home uninstalls cleanly.
+- **The Android app:** Kotlin and AndroidX only. No Google Play services, no Firebase, no ads, no
+  analytics, no background services. It talks only to your TV over ADB on your own Wi-Fi.
+- **Clean Home:** no INTERNET permission, no network access. It stores no screen content. The
+  backdrop photo is pushed only from your device to your TV and is never in the APK or this
+  repository.
+- **A factory reset** also restores the TV to its normal state.
+- **Vega OS devices are not supported** (see the top of this page). They have no ADB debugging and
+  cannot install Android APKs.
 
-- **Home screen**: 8 apps per row with each app name below its icon. There is no box around the
-  apps: only the app logo and its name. Logos are 68dp (52dp before, about 30% larger) and names are
-  15sp, so they are easier to read. Logos are see-through (80%) and the dark layer over the
-  photo is light, so the backdrop photo shows through. The selected logo is bigger and solid. Every installed TV app with a launcher icon appears, plus a **Settings** tile (opens
-  Fire TV Settings) and a **Profiles** tile (opens Fire TV profiles) first by default. Use the
-  arrows to move, OK to open, Home to come back.
-- **Your own order, for each profile**: hold OK on an app for about half a second until the hint
-  says "Moving …". Use the arrows to move it to a new place. Press OK to save, or Back to cancel.
-  Each Fire TV profile keeps its own order, so one profile can change it without moving apps for
-  the other profiles. The Home helper reads the highlighted profile name in the Fire TV profile
-  picker (after the screen has drawn) and stores the order under that name. The profile button on
-  Amazon's home screen is used only until a profile name is known, so the name does not change by
-  surprise. When Clean Home opens with a different profile order, it shows a
-  short message: "App order for profile: <name>". In version 2.1 all saved orders were cleared
-  one time, so every profile starts again with the default order: Settings, Profiles, then the
-  other apps in alphabetical order. Move apps in each profile to set its own order. Apps that
-  are not in the saved order (for example a newly installed app) go at the end.
-- **Profiles**: the **Profiles** tile first tries to open Fire TV's profile picker page directly.
-  If Fire OS refuses (it protects that page), the tile pauses the Home helper, opens Amazon's
-  home screen and the helper presses the profile button there (a button with "profile" in its
-  name). When the picker closes, Clean Home comes back with the chosen profile. If the button is
-  not found, pick the profile on Amazon's screen yourself; Clean Home returns on the next Home
-  press or after 2 minutes. Clean Home is installed and its helper is turned on for every
-  Android user profile on the TV, including Kids profiles where the TV allows sideloaded apps.
-- **Home button**: one Home press returns to Clean Home from any app, including Clean Home
-  itself. A dark cover is ready in advance and shows at once on the Home-press broadcast, so a
-  light tap does not show Amazon's home screen. Hold Home for 7 seconds to go back to Amazon's
-  home screen. A single tap never goes native. A single Home press returns to Clean Home sooner;
-  without a press, Clean Home returns by itself after 45 seconds. The Profiles tile works the
-  same way, with up to 2 minutes to pick a profile.
-- **Open apps (front of the grid)**: pressing Home on Fire TV does not close an app; it stays
-  open in the background. Clean Home remembers each app you open and leave with the Home button.
-  These apps move to the front of the app grid, most recent first (up to 6), and show a small
-  **OPEN** badge below the name. An app that keeps playing sound shows **NOW PLAYING** instead.
-  The other apps move along after them. Press **OK** on an open app to go back to it. Hold **OK** on
-  an open app to stop it: Clean Home pauses the sound, sends the pause and stop media keys, asks
-  the TV to close the app's background work, and removes the app from the open list. Hold **OK** on
-  any other app to move it, as before. The open app list belongs to the Fire TV profile that was
-  open when the app was opened: other profiles do not show it, so each profile sees only its own
-  open apps. When no apps are open, the grid shows the normal order.
-- **Backdrop photo (optional)**: choose a photo on the tablet and press **Send photo to TV**. The
-  photo goes only to the TV's app folder
-  (`/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`) and Clean Home shows it behind
-  the apps, with a light dark layer and see-through tiles so the names stay easy to read. The photo
-  is not inside the APK and never goes to GitHub. **Remove photo from TV** restores the plain dark
-  background. Removing Clean Home also removes the photo from the TV.
-- **Home helper** (an Accessibility service): when Amazon's home screen comes to the front (adult
-  launcher `com.amazon.tv.launcher` or Kids launcher `com.amazon.tahoe`), it opens Clean Home
-  instead. It also listens for Amazon's Home-press broadcast to catch the Home button after the
-  Profiles tile or after a 7 second hold. A hold is detected through the Fire TV quick settings
-  panel (or the older settings HUD) that Fire OS opens while Home is held: when that panel stays
-  open for the rest of the 7 seconds, Clean Home returns to Amazon's home screen. Fire TV Settings
-  and other screens stay open. The helper only checks window names and, for the Profiles tile,
-  looks for the profile button on Amazon's home screen. It stores no screen content and the Clean
-  Home app has no   INTERNET permission. Fire OS holds back a normal app start for about 5 seconds after Home, so
-  the helper also starts Clean Home through an alarm, which is not held back.
-- **Per-profile order**: Fire TV adult profiles share one Android user, so they also share one
-  app storage. Clean Home tells them apart by the profile name that the Home helper reads from
-  the profile picker and Amazon's home screen. If a TV shows no profile name there, the profiles
-  share one order. Kids profiles are separate Android users and always keep their own order.
-- **Now playing listener** (optional, turned on by the tablet app): an Android notification
-  listener. Clean Home uses it only to ask the system which media app is playing (its name and
-  title). It does not read or keep notifications and has no INTERNET permission. The Stop button
-  sends the pause and stop media keys and asks the TV to close the app's background work.
+## Install the Android app (download)
 
-When you press **Install Clean Home**, the tablet app:
-1. pushes `clean-home.apk` to `/data/local/tmp`, runs `pm install -r`, and deletes the temp file;
-2. reads the Android users on the TV with `pm list users` and, for each user, runs
-   `pm install-existing --user <id> com.firetv.cleanhome` (for non-owner profiles), appends
-   `com.firetv.cleanhome/com.firetv.cleanhome.HomeWatcherService` to that user's
-   `enabled_accessibility_services` value (other services stay in the list) and sets
-   `accessibility_enabled 1` for that user. It first sets `accessibility_enabled 0` so the TV
-   binds the helper again after an update. It also adds
-   `com.firetv.cleanhome/com.firetv.cleanhome.MediaListenerService` to that user's
-   `enabled_notification_listeners` value (other listeners stay) so an open app that is playing
-   sound can show **NOW PLAYING**. This is optional: without it, open apps still move to the
-   front of the grid with **OPEN**, **OK** to open and hold **OK** to stop;
-3. saves the TV's `alarm_manager_constants` value and sets `min_futurity=0` so the helper's alarm
-   fires at once;
-4. opens Clean Home on the TV with `am start -n com.firetv.cleanhome/.HomeActivity`.
-
-When you press **Remove Clean Home**, the tablet app:
-1. removes only our service from `enabled_accessibility_services` and our media listener from
-   `enabled_notification_listeners` for every Android user (deletes a setting and turns
-   accessibility off for a user when nothing is left);
-2. puts the saved `alarm_manager_constants` value back;
-3. runs `pm uninstall com.firetv.cleanhome`;
-4. sends the Home key so the TV shows Amazon's home screen again.
-
-What does **not** change: Amazon's home screen stays installed, all apps stay installed, and all
-packages stay as they are. Ads on the Amazon home screen are gone only while Clean Home opens
-instead. Nothing is disabled by Clean Home.
-
-Notes:
-- Fire OS 7 ignores the default-launcher setting. That is why Clean Home uses a Home helper. If the
-  helper is turned off, the Home button goes back to Amazon's home screen; Clean Home can then be
-  opened from the Amazon Apps row.
-- The Settings tile uses `com.amazon.tv.launcher/.ui.MainSettingsActivity`. If it does not open on
-  your model, use the Amazon home screen's Settings for now and report it.
-- On first use, if the TV shows an accessibility warning, it is the standard Android message for the
-  Home helper. Choose to keep it on.
-
-## DNS ad blocking (optional)
-
-DNS ad blocking turns on Android's **Private DNS** (DNS-over-TLS) on the TV and points it at AdGuard
-DNS:
+Use this link on an Android tablet or phone:
 
 ```
-settings put global private_dns_mode hostname
-settings put global private_dns_specifier dns.adguard-dns.com
+https://github.com/CNCTrix/fire-tv-cleaner/raw/main/dist/fire-tv-cleaner-debug.apk
 ```
 
-AdGuard DNS blocks known ad and tracker domains. This works for apps and web pages on the whole TV,
-not only for the home screen. The tablet app saves the previous values on the TV before it changes
-them. **Turn off DNS ad blocking** puts the previous values back (or sets normal DNS if there were
-none).
+You can also use it from the Downloader app on Fire TV, if you prefer.
 
-Good to know:
-- It needs Fire OS 7 or newer (Android 9 or newer). On Fire OS 6 the card says it is not available.
-- It does not change apps, packages or TV features.
-- Some ads come from the same servers as normal content and still load. Results differ by Fire TV
-  model. DNS blocking is not a full ad blocker.
-- Because every app on the TV uses this DNS, a rare app or service may stop loading if its domain is
-  on the block list. If something does not work, press **Turn off DNS ad blocking**. The TV goes back
-  to its normal DNS at once.
-- After you turn it on, the app runs a quick lookup test on the TV. If the TV cannot look up names,
-  the app turns the change back off and tells you.
-- Do not use this together with a VPN or another custom DNS without checking the TV still has
-  internet.
+Other ways to install the Android APK:
 
-## Also do on the TV by hand
-
-These are Amazon account and device settings, not Android settings, so ADB cannot change them:
-
-- **Settings → Preferences → Featured Content**: turn **Allow Video Autoplay** and
-  **Allow Audio Autoplay** OFF.
-- **Settings → Preferences → Privacy Settings**: turn **Device Usage Data**,
-  **Collect App Usage Data** and **Interest-Based Ads** OFF.
-
-## What it cannot do
-
-- Amazon's home screen package stays on the TV. Clean Home covers it while installed; the Amazon home
-  screen comes back when you remove Clean Home or turn off the Home helper.
-- Addressable ads in third-party apps and in some Fire TV home banner slots may remain even with DNS
-  ad blocking. Results differ by model.
-- Some metrics and ad packages are protected and refuse to disable. The app reports them.
-- A Fire OS update can add new packages or turn some back on. Connect again and check the list.
-- A factory reset brings everything back.
-- New Fire TV sticks with **Vega OS** have no ADB and no sideloading. This app does not support them.
-
-If you want more ad blocking after this, add **AdGuard Home** on a ZimaOS NAS as the DNS server for
-your network and load a Fire TV blocklist.
-
-## Install the debug APK
-
-Use one of these methods.
-
-### Method 1: Browser on the tablet (no computer)
-
-1. On the tablet, open this address in the browser:
-
-   ```
-   https://github.com/CNCTrix/fire-tv-cleaner/raw/main/dist/fire-tv-cleaner-debug.apk
-   ```
-
-2. If the tablet asks, allow your browser to install unknown apps
-   (Settings → Apps → your browser → Install unknown apps → Allow).
-3. Open the downloaded APK and select **Install**.
-
-### Method 2: Downloader app
-
-1. Enter the same address in Downloader:
-   `https://github.com/CNCTrix/fire-tv-cleaner/raw/main/dist/fire-tv-cleaner-debug.apk`
-2. Select **Go**, then **Install**.
-
-### Method 3: ADB from a computer
-
-```
-adb install -r fire-tv-cleaner-debug.apk
-```
+- **Downloader app:** enter the same address in Downloader, select **Go**, then **Install**.
+- **ADB from a computer:** `adb install -r fire-tv-cleaner-debug.apk` (not needed for the ADB
+  command steps above).
 
 The APK is signed with the Android debug key. It is for sideloading, not for stores.
 
-## Prepare the Fire TV
-
-1. On the Fire TV: **Settings → My Fire TV → Developer Options → ADB debugging → ON**.
-2. Find the Fire TV IP address: **Settings → My Fire TV → About → Network**.
-3. Put the tablet on the same Wi-Fi network as the Fire TV.
-
 ## Test checklist
 
-Run this on the tablet after the install. The app is a debug build.
+Run this after the install. On Android, use the app. On other devices, the same checks work with
+the ADB commands.
 
-1. **Start**: the app opens with the "Fire TV Cleaner" title and a dark screen. No crash.
-2. **Bad address**: enter `192.168.1.222` (not a TV) and press Connect. The app shows a clear
+1. **Start (Android app):** the app opens with the "Fire TV Cleaner" title and a dark screen. No
+   crash.
+2. **Bad address:** enter `192.168.1.222` (not a TV) and press Connect. The app shows a clear
    "did not answer in time" or "Connection refused" message. No crash.
-3. **Connect**: enter the real Fire TV IP and press Connect. The TV shows the ADB key question.
+3. **Connect:** enter the real Fire TV IP and press Connect. The TV shows the ADB key question.
    Choose **Always allow** with the TV remote. The app shows the TV model and Fire OS version and
-   the message "Connected to <ip>:5555."
-4. **Package lists**: the safe list shows the packages that exist on this TV, each with a plain name
+   "Connected to `<ip>`:5555."
+4. **Package lists:** the safe list shows the packages that exist on this TV, each with a plain name
    and note and a checkbox. The read-only list shows the other Amazon packages with On/Off state.
-5. **Turn off**: press **Turn off ads and tracking**. The status says how many were turned off. The
+5. **Turn off:** press **Turn off ads and tracking**. The status says how many were turned off. The
    list shows those items as OFF and unchecked.
-6. **TV still works**: on the TV, check the home screen, Settings and your apps. They must still work.
-   Check that the screen tracker and ads are off (Settings → Apps → Manage Installed Applications
-   shows them as disabled).
-7. **Restore**: press **Restore all**. The status says how many were restored. The items show as ON
+6. **TV still works:** on the TV, check the home screen, Settings and your apps. They must still
+   work.
+7. **Restore:** press **Restore all**. The status says how many were restored. The items show as ON
    again and can be checked.
-8. **Reconnect**: press Disconnect, then Connect again. The TV should not ask for the key again
-   (the key is remembered). The list matches the real state on the TV.
-9. **Rotation and background**: rotate the tablet while idle. The app starts disconnected and
+8. **Reconnect:** press Disconnect, then Connect again. The TV should not ask for the key again
+   (the key is remembered).
+9. **Rotation and background:** rotate the tablet while idle. The app starts disconnected and
    connects again when you press Connect. No crash.
-10. **Clean Home install**: press **Install Clean Home**. The status says Clean Home is installed and
-    turned on (it also says if a profile user could not be turned on). If you already have Clean
-    Home, press **Reinstall Clean Home** so the helper binds again with the new version. The TV
-    shows the Clean Home screen with 8 apps per row, names below, no boxes around the logos, larger
-    logos (30% bigger) and names, logos at 80% opacity, and Settings and Profiles tiles first. No
-    ads, banners or Sponsored rows.
-11. **Clean Home use**: press Home on the TV remote from another app. Clean Home comes back with
+10. **Clean Home install:** press **Install Clean Home** (or **Reinstall Clean Home** after a
+    tablet update). The status says Clean Home is installed and turned on. The TV shows the Clean
+    Home screen with 8 apps per row, names below, no boxes around the logos, larger logos and
+    names, logos at 80% opacity, and Settings and Profiles tiles first. No ads, banners or
+    Sponsored rows.
+11. **Clean Home use:** press Home on the TV remote from another app. Clean Home comes back with
     little or no Amazon screen shown. Press the Settings tile. Fire TV Settings stays open (it must
     not bounce back to Clean Home). Open a few apps with OK. Press Back inside Clean Home; it stays
     on Clean Home.
-12. **Reorder**: on an app, hold OK for about half a second until the hint says "Moving …". Use
-    the arrows to move it. Press OK. Open another app and return with Home; the new order is still
+12. **Reorder:** on an app, hold OK for about half a second until the hint says "Moving …". Use the
+    arrows to move it. Press OK. Open another app and return with Home; the new order is still
     there. Hold OK on an app, move it, then press Back; the order goes back to what it was.
-13. **Backdrop photo**: press **Choose photo**, pick a photo, then press **Send photo to TV**. The TV
-    opens Clean Home with the photo showing through the light dark layer and the tiles; names still
-    easy to read. Press **Remove photo from TV**; the plain dark background returns.
-14. **Amazon home escape hatch**: hold Home on the remote for about 7 seconds. The quick settings
-    panel may show while you hold. After 7 seconds Amazon's home screen shows. A light tap on Home
-    must return to Clean Home, not go native. Press Home once on Amazon's screen to return to Clean
-    Home (or wait 45 seconds and Clean Home returns by itself).
-15. **Profiles**: press the Profiles tile. The Fire TV profile picker page should open (or, if
-    Fire OS refuses, the profile button on Amazon's home screen is pressed for you). Pick another
+13. **Backdrop photo:** press **Choose photo**, pick a photo, then press **Send photo to TV**. The
+    TV opens Clean Home with the photo showing through the light dark layer. Press **Remove photo
+    from TV**; the plain dark background returns.
+14. **Amazon home escape hatch:** hold Home on the remote for about 7 seconds. Amazon's home screen
+    shows. A light tap on Home must return to Clean Home, not go native. Press Home once on
+    Amazon's screen to return to Clean Home (or wait 45 seconds).
+15. **Profiles:** press the Profiles tile. The Fire TV profile picker page should open (or, if Fire
+    OS refuses, the profile button on Amazon's home screen is pressed for you). Pick another
     profile. Clean Home should come back with that profile. Do the same on a Kids profile if the
     TV allows Clean Home there.
-16. **Per-profile order**: in profile A, move one app to a new place and press OK to save. Press
+16. **Per-profile order:** in profile A, move one app to a new place and press OK to save. Press
     the Profiles tile and pick profile B. Clean Home should show "App order for profile: …" with a
-    different name. Profile B shows its own order (the default order the first time). Move a
-    different app in profile B. Switch back to profile A: its order must be the same as before,
-    and the message must show profile A's name.
-17. **Open apps**: open Netflix, press Home, then open Hulu, press Home, and do the same with
-    two or three more apps (for example HBO Max, YouTube, Stremio). Each app you left with Home
-    must move to the front of the grid (top row, newest first) with an **OPEN** badge under its
-    name. The other apps move along after them. This must work even when the app is paused in the
+    different name. Profile B shows its own order. Move a different app in profile B. Switch back to
+    profile A: its order must be the same as before, and the message must show profile A's name.
+17. **Open apps:** open Netflix, press Home, then open Hulu, press Home, and do the same with two
+    or three more apps (for example HBO Max, YouTube, Stremio). Each app you left with Home must
+    move to the front of the grid (top row, newest first) with an **OPEN** badge under its name.
+    The other apps move along after them. This must work even when the app is paused in the
     background and makes no sound. Press **OK** on an open app to go back to it. Focus an open app
     and hold **OK** for about half a second: it must stop and its tile must go back to its normal
     place in the grid. Hold **OK** on a normal app still starts move mode. If an app keeps playing
     sound, its badge says **NOW PLAYING**. Switch to profile B: profile B must not show profile A's
     open apps. Open an app in profile B; it moves to the front only in profile B.
-18. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
+18. **Clean Home removal:** press **Remove Clean Home**. The TV returns to Amazon's home screen and
     the Home button opens Amazon's home screen again. Nothing else on the TV changed. The backdrop
     photo is gone with the app.
-19. **DNS ad blocking**: press **Turn on DNS ad blocking**. The status shows On. Open a browser or a
-    few apps on the TV and check they still load. Press **Turn off DNS ad blocking**; the status shows
-    Off and the TV still loads apps. If the TV has no internet after turning it on, the app turns it
-    back off by itself.
+19. **DNS ad blocking:** press **Turn on DNS ad blocking**. The status shows On. Open a browser or a
+    few apps on the TV and check they still load. Press **Turn off DNS ad blocking**; the status
+    shows Off and the TV still loads apps. If the TV has no internet after turning it on, the app
+    turns it back off by itself.
+20. **Vega OS check:** on a Vega OS Fire TV, confirm that **Settings → My Fire TV → About** shows
+    Vega OS, and that there is no ADB debugging switch. Do not install this project on it.
 
 ## Known limits
 
-- The tablet app connected and worked on a Toshiba Fire TV (`TOSHIBA_50C350LU`, Fire OS 7.7.1.8) in
-  version 1.0, and Clean Home 1.2 was seen working on the same TV. The Open apps list, the profile
-  name reading and the Home helper were tested by the user on the same TV in versions 1.13-1.15,
-  but some cases stay glitchy (a slow row update, or Amazon's home screen showing briefly). Load
-  tests and long use on a physical TV are still needed. Use the checklist above.
-- Clean Home shows an orange hint at the top when the Home helper is off. Press **Reinstall
-  Clean Home** on the tablet app to turn it back on.
+- **Vega OS is not supported.** This includes the Fire TV Stick 4K Select (2025), Fire TV Stick
+  HD (2026), Fire TV Stick 4K (3rd Gen, 2026) and other Vega OS models. There is no ADB debugging,
+  no sideloading and no Android app support there.
+- The Android app is the tested path. The Windows, Mac, Linux, Chromebook and iPhone/iPad steps use
+  the same ADB commands that the app runs, but those command steps were not tested on every OS and
+  device in this update. The iPhone/iPad path needs a third-party App Store ADB app; it is not
+  tested by this project.
+- The Home helper can be glitchy on some TVs: Amazon's home screen may show briefly while switching
+  apps or profiles, and the grid can lag. The 7-second Home hold depends on Fire OS opening its
+  quick settings panel (or older settings HUD) while Home is held: when that panel stays open for
+  the rest of the 7 seconds, Clean Home goes back to Amazon's home screen. On some builds the
+  remote's Settings button opens the same panel.
 - Fire TV protects its profile picker page, so the direct start may be refused. The fallback
   presses the profile button on Amazon's home screen; if Amazon's launcher does not give that
   button a "profile" name, pick the profile by hand on Amazon's screen. Kids profiles are separate
   Android users; the tablet app tries to install and turn on Clean Home for each user, but a Kids
   profile may block sideloaded apps.
-- The 7-second Home hold depends on Fire OS opening its quick settings panel (or older settings
-  HUD) while Home is held. On some builds the remote's Settings button opens the same panel, so
-  leaving that panel open for 7 seconds also goes to Amazon's home screen. Press Home to return.
 - The open apps list remembers the apps you opened and left with the Home button. The TV does not
   tell other apps which apps are still in memory or which app was closed inside itself, so an app
   stays at the front until you hold **OK** on it to stop it. Stopping an app asks the TV to close
   the app's background work; it cannot force close another app. If a rare app keeps running, open
-  it with **OK** and close it there. The list belongs to the Fire TV profile that was open when
-  the app was opened. The **NOW PLAYING** badge needs the media listener that the tablet app turns
-  on; press **Reinstall Clean Home** after installing a new tablet app. You must press **Reinstall
-  Clean Home** after each tablet update so the TV gets the new Clean Home.
+  it with **OK** and close it there. The list belongs to the Fire TV profile that was open when the
+  app was opened. The **NOW PLAYING** badge needs the media listener; press **Reinstall Clean
+  Home** after installing a new tablet app. You must press **Reinstall Clean Home** after each
+  tablet update so the TV gets the new Clean Home.
 - Clean Home keeps up to 6 open apps per profile, most recent first. Hold **OK** on an open app to
   stop it; hold **OK** on other apps to move them.
 - Returning from Amazon's home screen by pressing Home depends on Amazon's launcher sending its
@@ -372,15 +656,51 @@ Run this on the tablet after the install. The app is a debug build.
   Home back. A 7-second hold and the Profiles tile are the only ways to stay on Amazon's home
   screen (for 45 seconds and 2 minutes).
 - The Settings tile target (`MainSettingsActivity`) comes from reports for Fire OS 7 and needs a
-  check on this TV.
+  check on some TVs.
 - The backdrop photo is pushed to the TV's app folder over ADB. If a TV refuses writes to that
-  folder, the tablet app shows an error and keeps the photo on the tablet.
+  folder, the tablet app shows an error and keeps the photo on the tablet. Some newer Android
+  versions may also block ADB writes to `Android/data`.
 - The GitHub repository is public. The backdrop photo is not in the repository or the APK. If you
-  make the repository private later, the raw download link needs a GitHub login in the tablet
-  browser.
+  make the repository private later, the raw download link needs a GitHub login in the browser.
 - The ad package names can change with Fire OS updates. Packages that do not exist on the TV are
   skipped.
 - DNS blocking depends on AdGuard's public block list and on the TV model. It does not remove every
   ad.
+- The tablet app connected and worked on a Toshiba Fire TV (`TOSHIBA_50C350LU`, Fire OS 7.7.1.8) in
+  version 1.0. The Open apps list, profile name reading and Home helper were tested by the user on
+  the same TV in versions 1.13-1.15. Long use and other models still need checks. Use the checklist
+  above.
+- Clean Home shows an orange hint at the top when the Home helper is off. Press **Reinstall Clean
+  Home** on the tablet app to turn it back on.
 - Text in the app is English only.
-- The app is a debug APK, signed with the Android debug key.
+- The APK is a debug build, signed with the Android debug key.
+
+## Repository layout
+
+```
+settings.gradle.kts             one Gradle project, modules :fire-tv-cleaner and :clean-home
+build.gradle.kts                plugin versions
+fire-tv-cleaner/                Android tablet/phone app module (code, layout, icon, bundled clean-home.apk)
+clean-home/                     Clean Home TV home screen module (no INTERNET permission)
+dist/fire-tv-cleaner-debug.apk  ready-to-install Android app (includes Clean Home inside)
+dist/clean-home-debug.apk       Clean Home APK for ADB install from a PC, Mac, Linux, Chromebook, iPhone or iPad
+DADB-LICENSE.txt                Apache 2.0 license of the dadb library
+docs/fire-tv-cleaner.md         this guide (also copied to README.md)
+```
+
+`clean-home-debug.apk` is built from `:clean-home` and copied into
+`fire-tv-cleaner/src/main/assets/clean-home.apk` during the build. The Android app pushes that APK
+to the TV over ADB. You do not install it by hand on the Android path.
+
+## Technical notes
+
+- Kotlin and AndroidX only. No Google Play services, no Firebase, no ads, no analytics, no
+  background services in the tablet app.
+- Minimum Android: 8.0 (API 26). Compile / target: API 36 (AGP 8.13.2, Gradle 8.13, Kotlin 2.2.20,
+  JDK 17).
+- The ADB client is [dadb](https://github.com/mobile-dev-inc/dadb) 2.0.0 (Apache 2.0). The app talks
+  the ADB protocol directly on TCP port 5555.
+- The app keeps its own ADB key in private app storage (`filesDir/adb/adbkey`). It is never shared.
+- Clean Home's Home helper is an Accessibility service. It watches window names and, for the
+  Profiles tile, buttons with "profile" in the name. It stores no screen content. The optional
+  media listener asks the system which app is playing; it does not read or keep notifications.
