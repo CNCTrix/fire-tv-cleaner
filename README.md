@@ -595,6 +595,13 @@ The APK is signed with the Android debug key. It is for sideloading, not for sto
 Run this after the install. On Android, use the app. On other devices, the same checks work with
 the ADB commands.
 
+**Confirmed on a Fire TV (Fire OS 8, new side panel), tablet 1.25 / Clean Home 2.13:**
+
+- Hold **Home** for about 1.5 to 2 seconds: Fire TV's side panel opens.
+- Press **Back**: the side panel closes.
+- Hold **Back + Menu** together for about 5 seconds: Amazon's native home screen opens.
+- Press **Home** once: Clean Home returns.
+
 1. **Start (Android app):** the app opens with the "Fire TV Cleaner" title and a dark screen. No
    crash.
 2. **Bad address:** enter `192.168.1.222` (not a TV) and press Connect. The app shows a clear
