@@ -424,15 +424,8 @@ class HomeWatcherService : AccessibilityService() {
     }
 
     private fun isLaunchableApp(pkg: String): Boolean {
-        if (pkg == packageName) return false
         appCache[pkg]?.let { return it }
-        val result = try {
-            val pm = packageManager
-            pm.getLeanbackLaunchIntentForPackage(pkg) != null ||
-                pm.getLaunchIntentForPackage(pkg) != null
-        } catch (_: Exception) {
-            false
-        }
+        val result = OpenApps.isOpenable(this, pkg)
         appCache[pkg] = result
         return result
     }
@@ -470,11 +463,12 @@ class HomeWatcherService : AccessibilityService() {
             "cancel", "back", "done", "switch profile", "create", "new profile", "current"
         )
         for (word in ignored) if (text.contains(word)) return null
+        // Names come in different shapes, for example "John", "John's profile" or
+        // "Profiles: John". They all give the same key "john".
         val name = text
-            .replace("'s profile", "")
-            .replace("profile:", "")
-            .replace("profile", "")
-            .trim()
+            .replace("'s profile", " ")
+            .replace(Regex("\\bprofiles?\\b"), " ")
+            .replace(Regex("\\bswitch\\b"), " ")
             .replace(Regex("[^a-z0-9]+"), "_")
             .trim('_')
         return name.ifEmpty { null }
@@ -538,7 +532,12 @@ class HomeWatcherService : AccessibilityService() {
                 if (pkg != AMAZON_LAUNCHER && pkg != KIDS_LAUNCHER) continue
                 val node = findProfileNode(root, 0) ?: continue
                 val label = nodeLabel(node) ?: firstTextInside(node, 0)
-                if (label != null) recordProfileName(label)
+                if (label != null) {
+                    // The profile picker is the reliable source. Use the launcher label only
+                    // until a profile name is known, so the name does not change by surprise.
+                    val current = prefs().getString(KEY_PROFILE, "") ?: ""
+                    if (current.isEmpty()) recordProfileName(label)
+                }
             }
         } catch (_: Exception) {
         }

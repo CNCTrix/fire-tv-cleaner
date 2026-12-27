@@ -3,7 +3,6 @@ package com.firetv.cleanhome
 import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.media.AudioManager
 import android.media.MediaMetadata
@@ -83,15 +82,6 @@ object NowPlaying {
     fun iconFor(context: Context, pkg: String): Drawable? {
         return try {
             context.packageManager.getApplicationIcon(pkg)
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    fun launchIntent(context: Context, pkg: String): Intent? {
-        val pm = context.packageManager
-        return try {
-            pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
         } catch (_: Exception) {
             null
         }

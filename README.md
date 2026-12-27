@@ -92,8 +92,9 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
   says "Moving …". Use the arrows to move it to a new place. Press OK to save, or Back to cancel.
   Each Fire TV profile keeps its own order, so one profile can change it without moving apps for
   the other profiles. The Home helper reads the highlighted profile name in the Fire TV profile
-  picker (after the screen has drawn) and the profile button on Amazon's home screen, and stores
-  the order under that name. When Clean Home opens with a different profile order, it shows a
+  picker (after the screen has drawn) and stores the order under that name. The profile button on
+  Amazon's home screen is used only until a profile name is known, so the name does not change by
+  surprise. When Clean Home opens with a different profile order, it shows a
   short message: "App order for profile: <name>". In version 2.1 all saved orders were cleared
   one time, so every profile starts again with the default order: Settings, Profiles, then the
   other apps in alphabetical order. Move apps in each profile to set its own order. Apps that
@@ -111,16 +112,16 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
   home screen. A single tap never goes native. A single Home press returns to Clean Home sooner;
   without a press, Clean Home returns by itself after 45 seconds. The Profiles tile works the
   same way, with up to 2 minutes to pick a profile.
-- **Open apps rows (top of the grid)**: pressing Home on Fire TV does not close an app; it stays
-  open in the background. Clean Home remembers each app you open and leave with the Home button and
-  lists them as the top rows of the app grid, most recent first (up to 6). Each row has the app
-  logo, "Open: <app name>", **Open** and **Stop**. An app that keeps playing sound in the
-  background shows "Now playing: <app name>" with the song or video name when the app gives it.
-  Use the arrows to move between the rows; Left and Right pick **Open** or **Stop**. **Open** goes
-  back to the app. **Stop** pauses the sound, sends the pause and stop media keys, and asks the TV
-  to close the app's background work, then removes the row. The open app list belongs to the Fire
-  TV profile that was open when the app was opened: other profiles do not show it, so each profile
-  sees only its own open apps. With no open apps, there are no top rows.
+- **Open apps (front of the grid)**: pressing Home on Fire TV does not close an app; it stays
+  open in the background. Clean Home remembers each app you open and leave with the Home button.
+  These apps move to the front of the app grid, most recent first (up to 6), and show a small
+  **OPEN** badge below the name. An app that keeps playing sound shows **NOW PLAYING** instead.
+  The other apps move along after them. Press **OK** on an open app to go back to it. Hold **OK** on
+  an open app to stop it: Clean Home pauses the sound, sends the pause and stop media keys, asks
+  the TV to close the app's background work, and removes the app from the open list. Hold **OK** on
+  any other app to move it, as before. The open app list belongs to the Fire TV profile that was
+  open when the app was opened: other profiles do not show it, so each profile sees only its own
+  open apps. When no apps are open, the grid shows the normal order.
 - **Backdrop photo (optional)**: choose a photo on the tablet and press **Send photo to TV**. The
   photo goes only to the TV's app folder
   (`/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`) and Clean Home shows it behind
@@ -156,8 +157,8 @@ When you press **Install Clean Home**, the tablet app:
    binds the helper again after an update. It also adds
    `com.firetv.cleanhome/com.firetv.cleanhome.MediaListenerService` to that user's
    `enabled_notification_listeners` value (other listeners stay) so an open app that is playing
-   can show its title and "Now playing". This is optional: without it, the open apps rows still
-   show with **Open** and **Stop**;
+   sound can show **NOW PLAYING**. This is optional: without it, open apps still move to the
+   front of the grid with **OPEN**, **OK** to open and hold **OK** to stop;
 3. saves the TV's `alarm_manager_constants` value and sets `min_futurity=0` so the helper's alarm
    fires at once;
 4. opens Clean Home on the TV with `am start -n com.firetv.cleanhome/.HomeActivity`.
@@ -322,15 +323,15 @@ Run this on the tablet after the install. The app is a debug build.
     different name. Profile B shows its own order (the default order the first time). Move a
     different app in profile B. Switch back to profile A: its order must be the same as before,
     and the message must show profile A's name.
-17. **Open apps rows**: open Netflix, press Home, then open Hulu, press Home, and do the same
-    with two or three more apps (for example HBO Max, YouTube, Stremio). Clean Home must list each
-    app you opened as a top row, most recent first, with its logo, "Open: <app name>", **Open**
-    and **Stop**. The rows must show even when the app is paused in the background and makes no
-    sound. Use the arrows to reach a row; Left and Right pick **Open** or **Stop**. Press OK on
-    **Open** to go back to that app. Press OK on **Stop** to close its background work; that row
-    disappears. If an app keeps playing sound, its row says "Now playing: <app>" with the title
-    when the app gives it. Switch to profile B: profile B must not show profile A's open apps.
-    Open an app in profile B; its row appears only in profile B.
+17. **Open apps**: open Netflix, press Home, then open Hulu, press Home, and do the same with
+    two or three more apps (for example HBO Max, YouTube, Stremio). Each app you left with Home
+    must move to the front of the grid (top row, newest first) with an **OPEN** badge under its
+    name. The other apps move along after them. This must work even when the app is paused in the
+    background and makes no sound. Press **OK** on an open app to go back to it. Focus an open app
+    and hold **OK** for about half a second: it must stop and its tile must go back to its normal
+    place in the grid. Hold **OK** on a normal app still starts move mode. If an app keeps playing
+    sound, its badge says **NOW PLAYING**. Switch to profile B: profile B must not show profile A's
+    open apps. Open an app in profile B; it moves to the front only in profile B.
 18. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
     the Home button opens Amazon's home screen again. Nothing else on the TV changed. The backdrop
     photo is gone with the app.
@@ -342,9 +343,10 @@ Run this on the tablet after the install. The app is a debug build.
 ## Known limits
 
 - The tablet app connected and worked on a Toshiba Fire TV (`TOSHIBA_50C350LU`, Fire OS 7.7.1.8) in
-  version 1.0, and Clean Home 1.2 was seen working on the same TV. Later features, including the
-  larger logos, and the Now playing bar in versions 1.8/1.10, have not yet been checked on a
-  physical TV. Use the checklist above.
+  version 1.0, and Clean Home 1.2 was seen working on the same TV. The Open apps list, the profile
+  name reading and the Home helper were tested by the user on the same TV in versions 1.13-1.15,
+  but some cases stay glitchy (a slow row update, or Amazon's home screen showing briefly). Load
+  tests and long use on a physical TV are still needed. Use the checklist above.
 - Clean Home shows an orange hint at the top when the Home helper is off. Press **Reinstall
   Clean Home** on the tablet app to turn it back on.
 - Fire TV protects its profile picker page, so the direct start may be refused. The fallback
@@ -355,14 +357,16 @@ Run this on the tablet after the install. The app is a debug build.
 - The 7-second Home hold depends on Fire OS opening its quick settings panel (or older settings
   HUD) while Home is held. On some builds the remote's Settings button opens the same panel, so
   leaving that panel open for 7 seconds also goes to Amazon's home screen. Press Home to return.
-- The open apps rows remember the apps you opened and left with the Home button. The TV does not
-  tell other apps which apps are still in memory or which app was closed inside itself, so a row
-  stays until you press **Stop**. **Stop** asks the TV to close the app's background work; it
-  cannot force close another app. If a rare app keeps running, open it with **Open** and close it
-  there. The rows belong to the Fire TV profile that was open when the app was opened. The
-  "Now playing" text and title need the media listener that the tablet app turns on; press
-  **Reinstall Clean Home** after installing a new tablet app.
-- Clean Home keeps up to 6 open apps per profile, most recent first.
+- The open apps list remembers the apps you opened and left with the Home button. The TV does not
+  tell other apps which apps are still in memory or which app was closed inside itself, so an app
+  stays at the front until you hold **OK** on it to stop it. Stopping an app asks the TV to close
+  the app's background work; it cannot force close another app. If a rare app keeps running, open
+  it with **OK** and close it there. The list belongs to the Fire TV profile that was open when
+  the app was opened. The **NOW PLAYING** badge needs the media listener that the tablet app turns
+  on; press **Reinstall Clean Home** after installing a new tablet app. You must press **Reinstall
+  Clean Home** after each tablet update so the TV gets the new Clean Home.
+- Clean Home keeps up to 6 open apps per profile, most recent first. Hold **OK** on an open app to
+  stop it; hold **OK** on other apps to move them.
 - Returning from Amazon's home screen by pressing Home depends on Amazon's launcher sending its
   Home-press broadcast. If a TV does not send it, the launcher window event still brings Clean
   Home back. A 7-second hold and the Profiles tile are the only ways to stay on Amazon's home

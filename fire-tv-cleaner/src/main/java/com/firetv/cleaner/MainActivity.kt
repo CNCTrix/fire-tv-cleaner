@@ -451,7 +451,7 @@ class MainActivity : AppCompatActivity() {
         cleanInstallButton.text = if (cleanHomeInstalled) "Reinstall Clean Home" else "Install Clean Home"
         cleanRemoveButton.isEnabled = connected && !busy && cleanHomeInstalled
         cleanStatus.text = if (cleanHomeInstalled) {
-            "Clean Home is installed on this TV. Press Home on the TV remote to open it."
+            "Clean Home is installed on this TV. Press Reinstall Clean Home after each tablet update. Press Home on the TV remote to open it."
         } else {
             "Clean Home is not installed on this TV."
         }
@@ -721,7 +721,7 @@ class MainActivity : AppCompatActivity() {
                             append("Press Home on the TV remote. Arrows and OK open apps; the Settings tile opens Fire TV Settings; the Profiles tile opens Fire TV profiles.\n")
                             append("Hold Home for 7 seconds for Amazon's home screen.\n")
                             append("Each Fire TV profile now keeps its own app order. In Clean Home, hold OK on an app, move it with the arrows, then press OK to save.\n")
-                            append("Apps you open and leave with the Home button show as the top rows, for that profile only. Use Left and Right to pick Open or Stop.\n")
+                            append("Apps you open and leave with the Home button move to the front of the app grid, for that profile only. Press OK to open one. Hold OK on an open app to stop it.\n")
                             if (extraUsers.isNotEmpty()) {
                                 append("Clean Home could not be turned on for profile user ")
                                 append(extraUsers.joinToString(", "))

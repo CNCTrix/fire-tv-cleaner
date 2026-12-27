@@ -3,13 +3,12 @@
     <string name="app_name">Clean Home</string>
     <string name="settings_tile">Settings</string>
     <string name="profiles_tile">Profiles</string>
-    <string name="hint_default">Arrows: pick an app. OK: open. Hold OK: move. Hold Home 7 seconds for Amazon’s screen. Apps you left open are the top rows.</string>
+    <string name="hint_default">Open apps are first. OK: open. Hold OK on an open app: stop. Hold OK on other apps: move. Hold Home 7 seconds for Amazon’s screen.</string>
+    <string name="hint_open_tile">OK: open %1$s. Hold OK: stop it.</string>
     <string name="hint_helper_off">Home helper is OFF. On the tablet app, press Reinstall Clean Home.</string>
     <string name="watcher_label">Clean Home helper</string>
     <string name="media_listener_label">Clean Home now playing</string>
-    <string name="now_playing_prefix">Now playing: </string>
-    <string name="open_app_prefix">Open: </string>
-    <string name="now_playing_open">Open</string>
-    <string name="now_playing_stop">Stop</string>
+    <string name="badge_open">OPEN</string>
+    <string name="badge_playing">NOW PLAYING</string>
     <string name="watcher_description">Opens Clean Home when the Amazon home screen appears. Holding Home for 7 seconds shows Amazon’s home screen until Home is pressed again. For the Profiles tile it looks for the Fire TV profile button. It stores no screen content and does not use the internet.</string>
 </resources>

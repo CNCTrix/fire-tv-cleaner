@@ -41,15 +41,9 @@ class HomeActivity : Activity() {
         val id: String,
         val label: String,
         val icon: Drawable,
-        val intent: Intent?
-    )
-
-    /** One app that was opened and left with the Home button, shown in the top rows. */
-    private data class OpenRow(
-        val pkg: String,
-        val label: String,
-        val title: String?,
-        val playing: Boolean
+        val intent: Intent?,
+        val isOpen: Boolean = false,
+        val badge: String? = null
     )
 
     private lateinit var grid: RecyclerView
@@ -73,8 +67,9 @@ class HomeActivity : Activity() {
     private var swallowKeyUp = KeyEvent.KEYCODE_UNKNOWN
     private var okLongFired = false
 
-    private var openRows: List<OpenRow> = emptyList()
-    private var openRowsSignature: String? = null
+    private var openPackages: List<String> = emptyList()
+    private var playingPkg: String = ""
+    private var openSignature: String? = null
     private var lastOrderProfile = ""
 
     /** After a short wait, checks if the Fire TV profile changed while Clean Home was away. */
@@ -91,15 +86,15 @@ class HomeActivity : Activity() {
         }
     }
 
-    /** Checks every 2 seconds which apps are open and which one is playing sound. */
+    /** Checks every 3 seconds which apps are open and which one is playing sound. */
     private val openAppsTick = object : Runnable {
         override fun run() {
             updateOpenApps()
-            handler.postDelayed(this, 2000L)
+            handler.postDelayed(this, 3000L)
         }
     }
 
-    /** Starts move mode when OK is held down on a tile. */
+    /** Holds OK: stops an open app, or starts move mode for any other tile. */
     private val okLongPress = Runnable {
         if (movingIndex >= 0) return@Runnable
         val tile = focusedTile() ?: return@Runnable
@@ -107,7 +102,11 @@ class HomeActivity : Activity() {
         grid.focusedChild?.isPressed = false
         if (pos >= 0) {
             okLongFired = true
-            startMove(pos)
+            if (tile.isOpen) {
+                stopOpenApp(tile.id)
+            } else {
+                startMove(pos)
+            }
         }
     }
 
@@ -137,12 +136,7 @@ class HomeActivity : Activity() {
         hintView = findViewById(R.id.hint)
         backdropView = findViewById(R.id.backdrop)
         grid = findViewById(R.id.appGrid)
-        val layout = GridLayoutManager(this, COLUMNS)
-        layout.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int =
-                if (adapter.isOpenRowPosition(position)) COLUMNS else 1
-        }
-        grid.layoutManager = layout
+        grid.layoutManager = GridLayoutManager(this, COLUMNS)
         grid.adapter = adapter
         grid.itemAnimator = null
 
@@ -320,11 +314,6 @@ class HomeActivity : Activity() {
         }
 
         if (isOk) {
-            // The open app rows have their own Open and Stop buttons. Let them handle OK.
-            val focused = currentFocus
-            if (focused != null && (focused.id == R.id.npOpen || focused.id == R.id.npStop)) {
-                return super.dispatchKeyEvent(event)
-            }
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
                     if (event.repeatCount == 0) {
@@ -352,63 +341,29 @@ class HomeActivity : Activity() {
     }
 
     /**
-     * Builds the top rows from the apps that were opened and left with the Home button for the
-     * current Fire TV profile. An app that keeps playing sound gets "Now playing" and its title
-     * when the system gives it.
+     * Finds the apps that were opened and left with the Home button for the current Fire TV
+     * profile. Open apps sit at the front of the app grid. The grid is rebuilt only when this
+     * list, or the app that is making sound, changes.
      */
     private fun updateOpenApps() {
-        val playing = NowPlaying.detect(this)
-        val rows = ArrayList<OpenRow>()
+        val open = ArrayList<String>()
         for (pkg in OpenApps.list(this)) {
-            if (!OpenApps.isOpenable(this, pkg)) {
+            if (OpenApps.isOpenable(this, pkg)) {
+                open.add(pkg)
+            } else {
                 OpenApps.remove(this, pkg)
-                continue
             }
-            val isPlaying = playing != null && playing.pkg == pkg
-            rows.add(
-                OpenRow(
-                    pkg = pkg,
-                    label = NowPlaying.appLabel(this, pkg),
-                    title = if (isPlaying) playing?.title else null,
-                    playing = isPlaying
-                )
-            )
         }
-        setOpenRows(rows)
-    }
-
-    private fun openRowsKey(rows: List<OpenRow>): String =
-        rows.joinToString("\n") { "${it.pkg}|${it.label}|${it.title ?: ""}|${it.playing}" }
-
-    /** Adds, removes or updates the open app rows at the top of the grid. */
-    private fun setOpenRows(rows: List<OpenRow>) {
-        val key = openRowsKey(rows)
-        if (openRowsSignature == key) return
-        val focusId = currentFocus?.id
-        val onRow = focusId == R.id.npOpen || focusId == R.id.npStop
-        val focusedPkg = if (onRow) openRowPkgAtFocus() else null
-        openRowsSignature = key
-        openRows = rows
-        adapter.notifyDataSetChanged()
-        if (!onRow) return
-        val index = if (focusedPkg == null) -1 else rows.indexOfFirst { it.pkg == focusedPkg }
-        if (index >= 0 && focusId != null) {
-            grid.post {
-                val holder = grid.findViewHolderForAdapterPosition(index)
-                holder?.itemView?.findViewById<View>(focusId)?.requestFocus()
-            }
-        } else {
-            focusTileAt(0)
-        }
-    }
-
-    /** Package name of the open app row that holds the focused button, if any. */
-    private fun openRowPkgAtFocus(): String? {
-        if (!::grid.isInitialized) return null
-        val child = grid.focusedChild ?: return null
-        val position = grid.getChildAdapterPosition(child)
-        if (position < 0) return null
-        return openRows.getOrNull(position)?.pkg
+        // Only ask the system for sound when there is an open app to show.
+        val playing = if (open.isEmpty()) null else NowPlaying.detect(this)
+        val pkg = playing?.pkg ?: ""
+        val signature = open.joinToString("\n") + "|" + pkg
+        if (signature == openSignature) return
+        val focusedId = focusedTile()?.id
+        openPackages = open
+        playingPkg = pkg
+        openSignature = signature
+        refreshTiles(focusedId)
     }
 
     /** Clears all saved app orders one time, so every profile starts in the default order. */
@@ -424,28 +379,7 @@ class HomeActivity : Activity() {
         edit.apply()
     }
 
-    /** Opens an app from the top rows and keeps it at the top for this profile. */
-    private fun openOpenApp(pkg: String) {
-        if (pkg.isEmpty()) return
-        val intent = NowPlaying.launchIntent(this, pkg)
-        if (intent == null) {
-            Toast.makeText(this, "Could not open ${NowPlaying.appLabel(this, pkg)}.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        OpenApps.record(this, pkg)
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        try {
-            startActivity(intent)
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "Could not open the app: ${e.message ?: e.javaClass.simpleName}",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    /** Stops the app, closes its background work, and removes its row for this profile. */
+    /** Stops the app, closes its background work, and removes it from the open apps. */
     private fun stopOpenApp(pkg: String) {
         if (pkg.isEmpty()) return
         val name = NowPlaying.appLabel(this, pkg)
@@ -461,7 +395,7 @@ class HomeActivity : Activity() {
         if (!::grid.isInitialized) return null
         val child = grid.focusedChild ?: return null
         val holder = grid.getChildViewHolder(child) as? TileAdapter.Holder ?: return null
-        return adapter.tiles.getOrNull(holder.bindingAdapterPosition - adapter.offset())
+        return adapter.tiles.getOrNull(holder.bindingAdapterPosition)
     }
 
     private fun updateClock() {
@@ -503,16 +437,49 @@ class HomeActivity : Activity() {
     }
 
     private fun saveOrder(tiles: List<Tile>) {
-        prefs.edit().putString(orderPrefKey(), tiles.joinToString("\n") { it.id }).apply()
+        val normal = tiles.filter { !it.isOpen }.map { it.id }.toMutableList()
+        val openIds = tiles.filter { it.isOpen }.map { it.id }.toSet()
+        val previous = savedOrder()
+        // Keep the old saved place of open apps, so a stopped app goes back to its place.
+        for ((index, id) in previous.withIndex()) {
+            if (id in openIds) normal.add(index.coerceAtMost(normal.size), id)
+        }
+        prefs.edit().putString(orderPrefKey(), normal.joinToString("\n")).apply()
     }
 
     private fun refreshTiles(focusId: String?) {
         val tiles = ArrayList<Tile>()
+        val openSet = openPackages.toSet()
+
+        // Apps that were opened and left with Home sit at the front of the grid, most recent
+        // first. An app that makes sound shows NOW PLAYING instead of OPEN.
+        for (pkg in openPackages) {
+            val launch = OpenApps.launchIntent(this, pkg) ?: continue
+            val label = NowPlaying.appLabel(this, pkg)
+            val icon = NowPlaying.iconFor(this, pkg)
+                ?: ContextCompat.getDrawable(this, R.drawable.ic_music_note)
+                ?: continue
+            tiles.add(
+                Tile(
+                    id = pkg,
+                    label = label,
+                    icon = icon,
+                    intent = launch,
+                    isOpen = true,
+                    badge = getString(
+                        if (pkg == playingPkg && playingPkg.isNotEmpty()) R.string.badge_playing
+                        else R.string.badge_open
+                    )
+                )
+            )
+        }
+
+        val other = ArrayList<Tile>()
 
         // First tile by default: Fire TV Settings. MainSettingsActivity is the full Amazon settings
         // screen that stays open (the helper ignores it because it is not the Amazon home screen).
         settingsIntent()?.let { intent ->
-            tiles.add(
+            other.add(
                 Tile(
                     "settings",
                     getString(R.string.settings_tile),
@@ -525,7 +492,7 @@ class HomeActivity : Activity() {
         // Second tile by default: Fire TV Profiles. Amazon keeps its profile screen private, so
         // this pauses the helper and opens Amazon's home screen, where the profile avatar is.
         amazonHomeIntent()?.let { intent ->
-            tiles.add(
+            other.add(
                 Tile(
                     PROFILES_ID,
                     getString(R.string.profiles_tile),
@@ -543,6 +510,7 @@ class HomeActivity : Activity() {
                 val activityInfo = info.activityInfo ?: continue
                 val pkg = activityInfo.packageName
                 if (pkg == packageName) continue
+                if (pkg in openSet) continue
                 if (pkg in seen) continue
                 val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
                 val launch = Intent().setComponent(ComponentName(pkg, activityInfo.name)).apply {
@@ -553,17 +521,18 @@ class HomeActivity : Activity() {
         }
         val collator = Collator.getInstance()
         val apps = seen.values.sortedWith { a, b -> collator.compare(a.label, b.label) }
-        tiles.addAll(apps)
+        other.addAll(apps)
 
         // Apply the order saved on this TV. Apps not in the saved list go to the end.
         val saved = savedOrder()
         if (saved.isNotEmpty()) {
             val rank = HashMap<String, Int>()
             for ((index, id) in saved.withIndex()) rank.putIfAbsent(id, index)
-            val ordered = tiles.sortedWith(compareBy { rank[it.id] ?: Int.MAX_VALUE })
-            tiles.clear()
-            tiles.addAll(ordered)
+            val ordered = other.sortedWith(compareBy { rank[it.id] ?: Int.MAX_VALUE })
+            other.clear()
+            other.addAll(ordered)
         }
+        tiles.addAll(other)
 
         lastOrderProfile = currentProfileKey()
         adapter.tiles = tiles
@@ -575,18 +544,19 @@ class HomeActivity : Activity() {
 
     private fun focusTileAt(index: Int) {
         if (index < 0 || index >= adapter.tiles.size) return
-        val position = index + adapter.offset()
+        val tile = adapter.tiles[index]
         grid.post {
-            grid.scrollToPosition(position)
+            grid.scrollToPosition(index)
             grid.post {
-                val holder = grid.findViewHolderForAdapterPosition(position)
+                val holder = grid.findViewHolderForAdapterPosition(index)
                 if (holder != null) {
                     holder.itemView.requestFocus()
                 } else {
                     grid.scrollBy(0, 1)
                     grid.scrollBy(0, -1)
-                    grid.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
+                    grid.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus()
                 }
+                showTileHint(tile)
             }
         }
     }
@@ -714,6 +684,7 @@ class HomeActivity : Activity() {
     private fun startMove(position: Int) {
         if (movingIndex >= 0) return
         if (position !in adapter.tiles.indices) return
+        if (adapter.tiles[position].isOpen) return
         movingIndex = position
         orderBeforeMove = adapter.tiles.toList()
         hintView.setTextColor(ContextCompat.getColor(this, R.color.accent))
@@ -723,12 +694,13 @@ class HomeActivity : Activity() {
 
     private fun moveTile(from: Int, to: Int) {
         if (to !in adapter.tiles.indices || from == to) return
+        val firstNormal = adapter.tiles.indexOfFirst { !it.isOpen }
+        if (firstNormal < 0 || to < firstNormal) return
         val list = adapter.tiles.toMutableList()
         val item = list.removeAt(from)
         list.add(to, item)
         adapter.tiles = list
-        val offset = adapter.offset()
-        adapter.notifyItemMoved(from + offset, to + offset)
+        adapter.notifyItemMoved(from, to)
         movingIndex = to
         hintView.text = "Moving ${item.label}. Arrows change the place. OK saves. Back cancels."
         focusTileAt(to)
@@ -757,43 +729,31 @@ class HomeActivity : Activity() {
         hintView.text = getString(R.string.hint_default)
     }
 
-    private inner class TileAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    /** Shows the remote actions for an open app tile, or the normal hint. */
+    private fun showTileHint(tile: Tile?) {
+        if (movingIndex >= 0) return
+        if (!helperEnabled()) return
+        if (tile != null && tile.isOpen) {
+            hintView.setTextColor(ContextCompat.getColor(this, R.color.accent))
+            hintView.text = getString(R.string.hint_open_tile, tile.label)
+        } else if (hintView.text != getString(R.string.hint_default)) {
+            resetHint()
+        }
+    }
+
+    private inner class TileAdapter : RecyclerView.Adapter<TileAdapter.Holder>() {
 
         var tiles: List<Tile> = emptyList()
-
-        fun isOpenRowPosition(position: Int): Boolean = position < openRows.size
-
-        fun offset(): Int = openRows.size
 
         inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
             val icon: ImageView = view.findViewById(R.id.tileIcon)
             val label: TextView = view.findViewById(R.id.tileLabel)
+            val badge: TextView = view.findViewById(R.id.tileBadge)
         }
 
-        inner class OpenRowHolder(view: View) : RecyclerView.ViewHolder(view) {
-            val icon: ImageView = view.findViewById(R.id.npIcon)
-            val text: TextView = view.findViewById(R.id.npText)
-            val open: TextView = view.findViewById(R.id.npOpen)
-            val stop: TextView = view.findViewById(R.id.npStop)
-        }
-
-        override fun getItemViewType(position: Int): Int =
-            if (isOpenRowPosition(position)) 0 else 1
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val density = parent.resources.displayMetrics.density
             val margin = (2 * density + 0.5f).toInt()
-            if (viewType == 0) {
-                val view = LayoutInflater.from(parent.context)
-                    .inflate(R.layout.item_now_playing, parent, false)
-                view.layoutParams = RecyclerView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    setMargins(margin, margin, margin, margin)
-                }
-                return OpenRowHolder(view)
-            }
             val view = LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false)
             val height = (138 * density + 0.5f).toInt()
             view.layoutParams = RecyclerView.LayoutParams(
@@ -805,43 +765,28 @@ class HomeActivity : Activity() {
             return Holder(view)
         }
 
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            if (holder is OpenRowHolder) {
-                val row = openRows.getOrNull(position) ?: return
-                val context = holder.itemView.context
-                val fallback = ContextCompat.getDrawable(context, R.drawable.ic_music_note)
-                holder.icon.setImageDrawable(NowPlaying.iconFor(context, row.pkg) ?: fallback)
-                holder.text.text = when {
-                    row.playing && row.title != null ->
-                        context.getString(R.string.now_playing_prefix) + "${row.label} — ${row.title}"
-                    row.playing ->
-                        context.getString(R.string.now_playing_prefix) + row.label
-                    else ->
-                        context.getString(R.string.open_app_prefix) + row.label
-                }
-                holder.open.setOnClickListener { openOpenApp(row.pkg) }
-                holder.stop.setOnClickListener { stopOpenApp(row.pkg) }
-                return
-            }
-            val appHolder = holder as Holder
-            val tile = tiles.getOrNull(position - offset()) ?: return
-            appHolder.icon.setImageDrawable(tile.icon)
-            appHolder.icon.alpha = ICON_ALPHA_IDLE
-            appHolder.itemView.scaleX = 1f
-            appHolder.itemView.scaleY = 1f
-            appHolder.label.text = tile.label
-            appHolder.itemView.setOnClickListener { open(tile) }
-            appHolder.itemView.onFocusChangeListener = View.OnFocusChangeListener { view, hasFocus ->
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val tile = tiles.getOrNull(position) ?: return
+            holder.icon.setImageDrawable(tile.icon)
+            holder.icon.alpha = ICON_ALPHA_IDLE
+            holder.itemView.scaleX = 1f
+            holder.itemView.scaleY = 1f
+            holder.label.text = tile.label
+            holder.badge.text = tile.badge ?: ""
+            holder.badge.visibility = if (tile.badge != null) View.VISIBLE else View.GONE
+            holder.itemView.setOnClickListener { open(tile) }
+            holder.itemView.onFocusChangeListener = View.OnFocusChangeListener { view, hasFocus ->
                 val scale = if (hasFocus) 1.08f else 1f
                 view.animate().scaleX(scale).scaleY(scale).setDuration(90).start()
-                appHolder.icon.animate()
+                holder.icon.animate()
                     .alpha(if (hasFocus) 1f else ICON_ALPHA_IDLE)
                     .setDuration(90)
                     .start()
+                if (hasFocus) showTileHint(tile)
             }
         }
 
-        override fun getItemCount(): Int = openRows.size + tiles.size
+        override fun getItemCount(): Int = tiles.size
     }
 
     private companion object {
