@@ -65,6 +65,14 @@
                 android:resource="@xml/home_watcher" />
         </service>
 
+        <receiver
+            android:name=".OrderResetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.firetv.cleanhome.RESET_ORDER" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".MediaListenerService"
             android:exported="true"

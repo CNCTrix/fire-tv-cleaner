@@ -1,9 +1,11 @@
 package com.firetv.cleanhome
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -119,6 +121,25 @@ class HomeActivity : Activity() {
 
     private val prefs by lazy { getSharedPreferences("clean_home", Context.MODE_PRIVATE) }
 
+    /** Clears every saved order and open app list, then shows the A to Z order. */
+    private val resetReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_RESET_ORDER) return
+            if (movingIndex >= 0) finishMove(false)
+            resetAllOrders(this@HomeActivity)
+            openPackages = emptyList()
+            playingPkg = ""
+            openSignature = null
+            updateOpenApps()
+            resetHint()
+            Toast.makeText(
+                this@HomeActivity,
+                "All profiles reset to alphabetical order.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_home)
@@ -146,6 +167,16 @@ class HomeActivity : Activity() {
         grid.layoutManager = GridLayoutManager(this, COLUMNS)
         grid.adapter = adapter
         grid.itemAnimator = null
+
+        try {
+            ContextCompat.registerReceiver(
+                this,
+                resetReceiver,
+                IntentFilter(ACTION_RESET_ORDER),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+        } catch (_: Exception) {
+        }
 
         resetOrdersIfNecessary()
         updateOpenApps()
@@ -261,6 +292,10 @@ class HomeActivity : Activity() {
         handler.removeCallbacks(clockTick)
         handler.removeCallbacks(openAppsTick)
         handler.removeCallbacks(okLongPress)
+        try {
+            unregisterReceiver(resetReceiver)
+        } catch (_: Exception) {
+        }
     }
 
     @Deprecated("Back stays on the home screen so the app never closes by accident.")
@@ -377,15 +412,8 @@ class HomeActivity : Activity() {
 
     /** Clears all saved app orders one time, so every profile starts in the default order. */
     private fun resetOrdersIfNecessary() {
-        if (prefs.getBoolean(KEY_ORDER_RESET_V2, false)) return
-        val edit = prefs.edit()
-        for (key in prefs.all.keys.toList()) {
-            if (key == KEY_ORDER || key.startsWith("$KEY_ORDER:")) edit.remove(key)
-        }
-        edit.remove(KEY_ORDER_MIGRATED)
-        edit.remove(KEY_NP_PROFILE)
-        edit.putBoolean(KEY_ORDER_RESET_V2, true)
-        edit.apply()
+        if (prefs.getBoolean(KEY_ORDER_RESET_V3, false)) return
+        resetAllOrders(this)
     }
 
     /** Stops the app, closes its background work, and removes it from the open apps. */
@@ -807,12 +835,13 @@ class HomeActivity : Activity() {
         override fun getItemCount(): Int = tiles.size
     }
 
-    private companion object {
+    companion object {
         const val COLUMNS = 8
         const val KEY_ORDER = "tile_order"
         const val KEY_PROFILE = "fire_tv_profile"
         const val KEY_ORDER_MIGRATED = "tile_order_migrated"
-        const val KEY_ORDER_RESET_V2 = "tile_order_reset_v2"
+        const val KEY_ORDER_RESET_V3 = "tile_order_reset_v3"
+        const val ACTION_RESET_ORDER = "com.firetv.cleanhome.RESET_ORDER"
         const val KEY_NP_PROFILE = "now_playing_profile"
         const val BACKDROP_NAME = "backdrop.jpg"
         const val LONG_PRESS_MS = 600L
@@ -822,5 +851,26 @@ class HomeActivity : Activity() {
         const val KEY_IGNORE_HOME = "ignore_home_broadcast_until"
         const val KEY_AUTO_CLICK = "profiles_auto_click"
         const val PROFILES_PAUSE_MS = 120_000L
+
+        /**
+         * Removes the saved app order and the open apps for every Fire TV profile, so each
+         * profile shows the default order: Settings, Profiles, then apps A to Z. Also called
+         * from the tablet app's Reset button and from OrderResetReceiver.
+         */
+        fun resetAllOrders(context: Context) {
+            val p = context.getSharedPreferences("clean_home", Context.MODE_PRIVATE)
+            val edit = p.edit()
+            for (key in p.all.keys.toList()) {
+                if (key == KEY_ORDER || key.startsWith("$KEY_ORDER:") ||
+                    key == KEY_ORDER_MIGRATED ||
+                    key == OpenApps.KEY_BASE || key.startsWith("${OpenApps.KEY_BASE}:") ||
+                    key == KEY_NP_PROFILE
+                ) {
+                    edit.remove(key)
+                }
+            }
+            edit.putBoolean(KEY_ORDER_RESET_V3, true)
+            edit.apply()
+        }
     }
 }

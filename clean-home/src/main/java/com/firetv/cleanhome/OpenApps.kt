@@ -14,7 +14,7 @@ object OpenApps {
     const val MAX = 6
     private const val PREFS = "clean_home"
     private const val KEY_PROFILE = "fire_tv_profile"
-    private const val KEY_BASE = "open_apps"
+    const val KEY_BASE = "open_apps"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
