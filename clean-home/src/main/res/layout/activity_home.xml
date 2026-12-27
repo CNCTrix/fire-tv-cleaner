@@ -91,7 +91,7 @@
                     android:shadowColor="#CC000000"
                     android:shadowDy="1"
                     android:shadowRadius="4"
-                    android:text="Arrows: pick an app. OK: open. Hold OK: move. Hold Home 7 seconds for Amazon’s screen. Now playing is the top row."
+                    android:text="Arrows: pick an app. OK: open. Hold OK: move. Hold Home 7 seconds for Amazon’s screen. Apps you left open are the top rows."
                     android:textColor="@color/text_dim"
                     android:textSize="12sp" />
             </LinearLayout>

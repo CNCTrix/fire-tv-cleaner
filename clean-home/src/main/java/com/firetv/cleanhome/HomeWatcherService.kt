@@ -295,7 +295,11 @@ class HomeWatcherService : AccessibilityService() {
             handler.removeCallbacks(pauseReturn)
             handler.removeCallbacks(clickProfile)
             if (coverVisible) hideCoverSoon()
-            if (isLaunchableApp(pkg)) clearProfilesPause()
+            if (isLaunchableApp(pkg)) {
+                clearProfilesPause()
+                // Remember that this app is open, so Clean Home lists it with Open and Stop.
+                OpenApps.record(this, pkg)
+            }
             return
         }
 

@@ -721,7 +721,7 @@ class MainActivity : AppCompatActivity() {
                             append("Press Home on the TV remote. Arrows and OK open apps; the Settings tile opens Fire TV Settings; the Profiles tile opens Fire TV profiles.\n")
                             append("Hold Home for 7 seconds for Amazon's home screen.\n")
                             append("Each Fire TV profile now keeps its own app order. In Clean Home, hold OK on an app, move it with the arrows, then press OK to save.\n")
-                            append("When an app plays sound, a Now playing bar shows at the top. Press Up from the top row, then Open or Stop.\n")
+                            append("Apps you open and leave with the Home button show as the top rows, for that profile only. Use Left and Right to pick Open or Stop.\n")
                             if (extraUsers.isNotEmpty()) {
                                 append("Clean Home could not be turned on for profile user ")
                                 append(extraUsers.joinToString(", "))

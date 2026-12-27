@@ -44,6 +44,14 @@ class HomeActivity : Activity() {
         val intent: Intent?
     )
 
+    /** One app that was opened and left with the Home button, shown in the top rows. */
+    private data class OpenRow(
+        val pkg: String,
+        val label: String,
+        val title: String?,
+        val playing: Boolean
+    )
+
     private lateinit var grid: RecyclerView
     private lateinit var clockView: TextView
     private lateinit var dateView: TextView
@@ -65,11 +73,8 @@ class HomeActivity : Activity() {
     private var swallowKeyUp = KeyEvent.KEYCODE_UNKNOWN
     private var okLongFired = false
 
-    private var nowPlayingShown = false
-    private var nowPlaying: PlayingApp? = null
-    private var nowPlayingKey: String? = null
-    private var nowPlayingPkg = ""
-    private var nowPlayingOwnerProfile: String? = null
+    private var openRows: List<OpenRow> = emptyList()
+    private var openRowsSignature: String? = null
     private var lastOrderProfile = ""
 
     /** After a short wait, checks if the Fire TV profile changed while Clean Home was away. */
@@ -78,6 +83,7 @@ class HomeActivity : Activity() {
             val key = currentProfileKey()
             if (key == lastOrderProfile) return
             val focused = focusedTile()?.id
+            updateOpenApps()
             refreshTiles(focused)
             if (key.isNotEmpty()) {
                 Toast.makeText(this@HomeActivity, "App order for profile: $key", Toast.LENGTH_SHORT).show()
@@ -85,10 +91,10 @@ class HomeActivity : Activity() {
         }
     }
 
-    /** Checks every 2 seconds which app is making sound, and shows or hides the Now playing bar. */
-    private val nowPlayingTick = object : Runnable {
+    /** Checks every 2 seconds which apps are open and which one is playing sound. */
+    private val openAppsTick = object : Runnable {
         override fun run() {
-            updateNowPlaying()
+            updateOpenApps()
             handler.postDelayed(this, 2000L)
         }
     }
@@ -134,14 +140,14 @@ class HomeActivity : Activity() {
         val layout = GridLayoutManager(this, COLUMNS)
         layout.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
-                if (adapter.isNowPlayingPosition(position)) COLUMNS else 1
+                if (adapter.isOpenRowPosition(position)) COLUMNS else 1
         }
         grid.layoutManager = layout
         grid.adapter = adapter
         grid.itemAnimator = null
 
-        nowPlayingOwnerProfile = prefs.getString(KEY_NP_PROFILE, null)
         resetOrdersIfNecessary()
+        updateOpenApps()
         refreshTiles(null)
     }
 
@@ -149,13 +155,14 @@ class HomeActivity : Activity() {
         super.onResume()
         HomeWatcherService.onHomeShown()
         handler.post(clockTick)
-        handler.removeCallbacks(nowPlayingTick)
-        handler.post(nowPlayingTick)
+        handler.removeCallbacks(openAppsTick)
+        handler.post(openAppsTick)
         handler.removeCallbacks(profileRefresh)
         handler.postDelayed(profileRefresh, 500L)
         loadBackdrop()
         // Refresh the tile list: an app may have been installed or removed while away.
         val focusedId = focusedTile()?.id
+        updateOpenApps()
         refreshTiles(focusedId)
         showHelperState()
     }
@@ -239,7 +246,7 @@ class HomeActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(clockTick)
-        handler.removeCallbacks(nowPlayingTick)
+        handler.removeCallbacks(openAppsTick)
         handler.removeCallbacks(profileRefresh)
         handler.removeCallbacks(okLongPress)
         okLongFired = false
@@ -249,6 +256,7 @@ class HomeActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacks(clockTick)
+        handler.removeCallbacks(openAppsTick)
         handler.removeCallbacks(okLongPress)
     }
 
@@ -312,7 +320,7 @@ class HomeActivity : Activity() {
         }
 
         if (isOk) {
-            // The Now playing row has its own Open and Stop buttons. Let them handle OK.
+            // The open app rows have their own Open and Stop buttons. Let them handle OK.
             val focused = currentFocus
             if (focused != null && (focused.id == R.id.npOpen || focused.id == R.id.npStop)) {
                 return super.dispatchKeyEvent(event)
@@ -344,49 +352,63 @@ class HomeActivity : Activity() {
     }
 
     /**
-     * Stops the Now playing row from showing the same sound on every Fire TV profile. The row
-     * belongs to the profile that was active when the sound started. Other profiles hide it.
+     * Builds the top rows from the apps that were opened and left with the Home button for the
+     * current Fire TV profile. An app that keeps playing sound gets "Now playing" and its title
+     * when the system gives it.
      */
-    private fun updateNowPlaying() {
+    private fun updateOpenApps() {
         val playing = NowPlaying.detect(this)
-        val profile = currentProfileKey()
-        if (playing == null) {
-            if (!nowPlayingOwnerProfile.isNullOrEmpty()) {
-                prefs.edit().remove(KEY_NP_PROFILE).apply()
-                nowPlayingOwnerProfile = null
+        val rows = ArrayList<OpenRow>()
+        for (pkg in OpenApps.list(this)) {
+            if (!OpenApps.isOpenable(this, pkg)) {
+                OpenApps.remove(this, pkg)
+                continue
             }
-            setNowPlayingRow(null)
-            return
+            val isPlaying = playing != null && playing.pkg == pkg
+            rows.add(
+                OpenRow(
+                    pkg = pkg,
+                    label = NowPlaying.appLabel(this, pkg),
+                    title = if (isPlaying) playing?.title else null,
+                    playing = isPlaying
+                )
+            )
         }
-        if (nowPlayingOwnerProfile.isNullOrEmpty() && profile.isNotEmpty()) {
-            nowPlayingOwnerProfile = profile
-            prefs.edit().putString(KEY_NP_PROFILE, profile).apply()
-        }
-        val owner = nowPlayingOwnerProfile
-        if (!owner.isNullOrEmpty() && profile.isNotEmpty() && owner != profile) {
-            // This sound belongs to another Fire TV profile. Do not show it here.
-            setNowPlayingRow(null)
-            return
-        }
-        setNowPlayingRow(playing)
+        setOpenRows(rows)
     }
 
-    private fun nowPlayingSignature(playing: PlayingApp): String =
-        playing.pkg + "|" + playing.label + "|" + (playing.title ?: "")
+    private fun openRowsKey(rows: List<OpenRow>): String =
+        rows.joinToString("\n") { "${it.pkg}|${it.label}|${it.title ?: ""}|${it.playing}" }
 
-    /** Adds or removes the Now playing row (the first row of the grid) and updates its text. */
-    private fun setNowPlayingRow(playing: PlayingApp?) {
-        val show = playing != null
-        val signature = if (playing != null) nowPlayingSignature(playing) else null
-        if (nowPlayingShown == show && nowPlayingKey == signature) return
-        val focus = currentFocus
-        val focusOnRow = focus != null && (focus.id == R.id.npOpen || focus.id == R.id.npStop)
-        nowPlayingShown = show
-        nowPlaying = playing
-        nowPlayingKey = signature
-        nowPlayingPkg = playing?.pkg ?: ""
+    /** Adds, removes or updates the open app rows at the top of the grid. */
+    private fun setOpenRows(rows: List<OpenRow>) {
+        val key = openRowsKey(rows)
+        if (openRowsSignature == key) return
+        val focusId = currentFocus?.id
+        val onRow = focusId == R.id.npOpen || focusId == R.id.npStop
+        val focusedPkg = if (onRow) openRowPkgAtFocus() else null
+        openRowsSignature = key
+        openRows = rows
         adapter.notifyDataSetChanged()
-        if (focusOnRow && !show) focusTileAt(0)
+        if (!onRow) return
+        val index = if (focusedPkg == null) -1 else rows.indexOfFirst { it.pkg == focusedPkg }
+        if (index >= 0 && focusId != null) {
+            grid.post {
+                val holder = grid.findViewHolderForAdapterPosition(index)
+                holder?.itemView?.findViewById<View>(focusId)?.requestFocus()
+            }
+        } else {
+            focusTileAt(0)
+        }
+    }
+
+    /** Package name of the open app row that holds the focused button, if any. */
+    private fun openRowPkgAtFocus(): String? {
+        if (!::grid.isInitialized) return null
+        val child = grid.focusedChild ?: return null
+        val position = grid.getChildAdapterPosition(child)
+        if (position < 0) return null
+        return openRows.getOrNull(position)?.pkg
     }
 
     /** Clears all saved app orders one time, so every profile starts in the default order. */
@@ -400,17 +422,17 @@ class HomeActivity : Activity() {
         edit.remove(KEY_NP_PROFILE)
         edit.putBoolean(KEY_ORDER_RESET_V2, true)
         edit.apply()
-        nowPlayingOwnerProfile = null
     }
 
-    private fun openNowPlaying() {
-        val pkg = nowPlayingPkg
+    /** Opens an app from the top rows and keeps it at the top for this profile. */
+    private fun openOpenApp(pkg: String) {
         if (pkg.isEmpty()) return
         val intent = NowPlaying.launchIntent(this, pkg)
         if (intent == null) {
             Toast.makeText(this, "Could not open ${NowPlaying.appLabel(this, pkg)}.", Toast.LENGTH_SHORT).show()
             return
         }
+        OpenApps.record(this, pkg)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         try {
             startActivity(intent)
@@ -423,20 +445,16 @@ class HomeActivity : Activity() {
         }
     }
 
-    private fun stopNowPlaying() {
-        val pkg = nowPlayingPkg
-        val name = if (pkg.isNotEmpty()) NowPlaying.appLabel(this, pkg) else "Music"
+    /** Stops the app, closes its background work, and removes its row for this profile. */
+    private fun stopOpenApp(pkg: String) {
+        if (pkg.isEmpty()) return
+        val name = NowPlaying.appLabel(this, pkg)
         NowPlaying.stop(this, pkg)
+        OpenApps.remove(this, pkg)
         Toast.makeText(this, "Stopped $name.", Toast.LENGTH_SHORT).show()
-        val focus = currentFocus
-        if (focus != null && (focus.id == R.id.npOpen || focus.id == R.id.npStop)) focusTileAt(0)
-        if (!nowPlayingOwnerProfile.isNullOrEmpty()) {
-            prefs.edit().remove(KEY_NP_PROFILE).apply()
-            nowPlayingOwnerProfile = null
-        }
-        setNowPlayingRow(null)
-        handler.removeCallbacks(nowPlayingTick)
-        handler.postDelayed(nowPlayingTick, 900L)
+        updateOpenApps()
+        handler.removeCallbacks(openAppsTick)
+        handler.postDelayed(openAppsTick, 900L)
     }
 
     private fun focusedTile(): Tile? {
@@ -598,6 +616,7 @@ class HomeActivity : Activity() {
         val intent = tile.intent ?: return
         try {
             startActivity(intent)
+            OpenApps.record(this, tile.id)
         } catch (e: Exception) {
             Toast.makeText(
                 this,
@@ -742,16 +761,16 @@ class HomeActivity : Activity() {
 
         var tiles: List<Tile> = emptyList()
 
-        fun isNowPlayingPosition(position: Int): Boolean = nowPlayingShown && position == 0
+        fun isOpenRowPosition(position: Int): Boolean = position < openRows.size
 
-        fun offset(): Int = if (nowPlayingShown) 1 else 0
+        fun offset(): Int = openRows.size
 
         inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
             val icon: ImageView = view.findViewById(R.id.tileIcon)
             val label: TextView = view.findViewById(R.id.tileLabel)
         }
 
-        inner class NowPlayingHolder(view: View) : RecyclerView.ViewHolder(view) {
+        inner class OpenRowHolder(view: View) : RecyclerView.ViewHolder(view) {
             val icon: ImageView = view.findViewById(R.id.npIcon)
             val text: TextView = view.findViewById(R.id.npText)
             val open: TextView = view.findViewById(R.id.npOpen)
@@ -759,7 +778,7 @@ class HomeActivity : Activity() {
         }
 
         override fun getItemViewType(position: Int): Int =
-            if (isNowPlayingPosition(position)) 0 else 1
+            if (isOpenRowPosition(position)) 0 else 1
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             val density = parent.resources.displayMetrics.density
@@ -773,10 +792,7 @@ class HomeActivity : Activity() {
                 ).apply {
                     setMargins(margin, margin, margin, margin)
                 }
-                val holder = NowPlayingHolder(view)
-                holder.open.setOnClickListener { openNowPlaying() }
-                holder.stop.setOnClickListener { stopNowPlaying() }
-                return holder
+                return OpenRowHolder(view)
             }
             val view = LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false)
             val height = (138 * density + 0.5f).toInt()
@@ -790,27 +806,25 @@ class HomeActivity : Activity() {
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            if (holder is NowPlayingHolder) {
-                val playing = nowPlaying ?: return
-                val fallback = ContextCompat.getDrawable(holder.itemView.context, R.drawable.ic_music_note)
-                holder.icon.setImageDrawable(
-                    if (playing.pkg.isNotEmpty()) {
-                        NowPlaying.iconFor(holder.itemView.context, playing.pkg) ?: fallback
-                    } else {
-                        fallback
-                    }
-                )
-                val prefix = holder.itemView.context.getString(R.string.now_playing_prefix)
-                holder.text.text = if (playing.title != null) {
-                    "$prefix${playing.label} — ${playing.title}"
-                } else {
-                    "$prefix${playing.label}"
+            if (holder is OpenRowHolder) {
+                val row = openRows.getOrNull(position) ?: return
+                val context = holder.itemView.context
+                val fallback = ContextCompat.getDrawable(context, R.drawable.ic_music_note)
+                holder.icon.setImageDrawable(NowPlaying.iconFor(context, row.pkg) ?: fallback)
+                holder.text.text = when {
+                    row.playing && row.title != null ->
+                        context.getString(R.string.now_playing_prefix) + "${row.label} — ${row.title}"
+                    row.playing ->
+                        context.getString(R.string.now_playing_prefix) + row.label
+                    else ->
+                        context.getString(R.string.open_app_prefix) + row.label
                 }
-                holder.open.visibility = if (playing.pkg.isNotEmpty()) View.VISIBLE else View.GONE
+                holder.open.setOnClickListener { openOpenApp(row.pkg) }
+                holder.stop.setOnClickListener { stopOpenApp(row.pkg) }
                 return
             }
             val appHolder = holder as Holder
-            val tile = tiles[position - offset()]
+            val tile = tiles.getOrNull(position - offset()) ?: return
             appHolder.icon.setImageDrawable(tile.icon)
             appHolder.icon.alpha = ICON_ALPHA_IDLE
             appHolder.itemView.scaleX = 1f
@@ -827,7 +841,7 @@ class HomeActivity : Activity() {
             }
         }
 
-        override fun getItemCount(): Int = tiles.size + if (nowPlayingShown) 1 else 0
+        override fun getItemCount(): Int = openRows.size + tiles.size
     }
 
     private companion object {
