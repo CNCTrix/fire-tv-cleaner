@@ -54,7 +54,7 @@ class HomeActivity : Activity() {
     private lateinit var profileView: TextView
     private lateinit var hintView: TextView
     private lateinit var backdropView: ImageView
-    private var backdropStamp: Pair<Long, Long>? = null
+    private var backdropStamp: Triple<String, Long, Long>? = null
     private val adapter = TileAdapter()
     private val handler = Handler(Looper.getMainLooper())
     private val clockTick = object : Runnable {
@@ -99,6 +99,7 @@ class HomeActivity : Activity() {
         updateOpenApps()
         // A profile switch starts at the top-left app, not at the old profile's focused app.
         refreshTiles(null)
+        loadBackdrop()
         if (key.isNotEmpty()) {
             Toast.makeText(this@HomeActivity, "App order for profile: $key", Toast.LENGTH_SHORT).show()
         }
@@ -257,9 +258,9 @@ class HomeActivity : Activity() {
     }
 
     /**
-     * Loads the optional backdrop photo from the TV's app folder
-     * (/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg).
-     * The photo is never part of the APK.
+     * Loads the optional backdrop photo for the current profile from the TV's app folder
+     * (/sdcard/Android/data/com.firetv.cleanhome/files/). A profile gets backdrop-<name>.jpg
+     * when it exists; other profiles use backdrop.jpg. Photos are never part of the APK.
      */
     private fun loadBackdrop() {
         val dir = try {
@@ -267,15 +268,26 @@ class HomeActivity : Activity() {
         } catch (_: Exception) {
             null
         }
-        val file = if (dir != null) File(dir, BACKDROP_NAME) else null
-        val stamp = if (file != null && file.isFile && file.length() > 0L) {
-            file.length() to file.lastModified()
+        val profile = currentProfileKey()
+        val own = if (dir != null && profile.isNotEmpty()) {
+            File(dir, "backdrop-$profile.jpg")
         } else {
-            -1L to -1L
+            null
+        }
+        val shared = if (dir != null) File(dir, BACKDROP_NAME) else null
+        val file = when {
+            own != null && own.isFile && own.length() > 0L -> own
+            shared != null && shared.isFile && shared.length() > 0L -> shared
+            else -> null
+        }
+        val stamp = if (file != null) {
+            Triple(file.absolutePath, file.length(), file.lastModified())
+        } else {
+            Triple("", -1L, -1L)
         }
         if (stamp == backdropStamp) return
         backdropStamp = stamp
-        val bitmap = if (stamp.first > 0L && file != null) decodeBackdrop(file) else null
+        val bitmap = if (stamp.second > 0L && file != null) decodeBackdrop(file) else null
         if (bitmap == null) {
             backdropView.setImageDrawable(null)
             backdropView.visibility = View.GONE

@@ -267,9 +267,23 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:lineSpacingExtra="1dp"
-                android:text="Pick a photo on this tablet and send it to the TV. Clean Home shows it behind the apps, with a dark layer so the names stay easy to read. The photo is sent to your TV only; it is not inside this app."
+                android:text="Pick a photo on this tablet and send it to the TV. Clean Home shows it behind the apps, with a dark layer so the names stay easy to read. Each Fire TV profile can have its own photo: type the profile name shown at the top of Clean Home, for example robert. Leave the name empty for one photo for all profiles. Photos go to your TV only; they are not inside this app."
                 android:textColor="@color/text_dim"
                 android:textSize="13sp" />
+
+            <EditText
+                android:id="@+id/backdropProfileEdit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_input"
+                android:hint="Profile name, for example robert (empty = all profiles)"
+                android:inputType="textNoSuggestions"
+                android:maxLines="1"
+                android:padding="14dp"
+                android:textColor="@color/text"
+                android:textColorHint="@color/text_dim"
+                android:textSize="16sp" />
 
             <Button
                 android:id="@+id/backdropPickButton"

@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var backdropPickButton: Button
     private lateinit var backdropSendButton: Button
     private lateinit var backdropRemoveButton: Button
+    private lateinit var backdropProfileEdit: EditText
     private lateinit var backdropStatus: TextView
     private lateinit var backdropFile: java.io.File
 
@@ -85,6 +86,7 @@ class MainActivity : AppCompatActivity() {
         const val KEY_DNS_ORIG_SPEC = "dns_orig_spec"
         const val DNS_HOST = "dns.adguard-dns.com"
         const val KEY_BACKDROP_NAME = "backdrop_name"
+        const val KEY_BACKDROP_PROFILE = "backdrop_profile"
         const val BACKDROP_DIR = "/sdcard/Android/data/com.firetv.cleanhome/files"
         const val BACKDROP_NAME = "backdrop.jpg"
         const val KEY_ALARM_ORIG = "alarm_constants_orig"
@@ -220,8 +222,10 @@ class MainActivity : AppCompatActivity() {
         backdropPickButton = findViewById(R.id.backdropPickButton)
         backdropSendButton = findViewById(R.id.backdropSendButton)
         backdropRemoveButton = findViewById(R.id.backdropRemoveButton)
+        backdropProfileEdit = findViewById(R.id.backdropProfileEdit)
         backdropStatus = findViewById(R.id.backdropStatus)
         backdropFile = java.io.File(filesDir, "backdrop-selected.img")
+        backdropProfileEdit.setText(prefs.getString(KEY_BACKDROP_PROFILE, ""))
 
         ipEdit.setText(prefs.getString(KEY_IP, ""))
         connectButton.setOnClickListener { if (connected) disconnect() else connect() }
@@ -263,6 +267,7 @@ class MainActivity : AppCompatActivity() {
         cleanResetProfileButton.isEnabled = connected && !busy && cleanHomeInstalled
         val hasPhoto = ::backdropFile.isInitialized && backdropFile.exists() && backdropFile.length() > 0L
         backdropPickButton.isEnabled = connected && !busy
+        backdropProfileEdit.isEnabled = connected && !busy
         backdropSendButton.isEnabled = connected && !busy && cleanHomeInstalled && hasPhoto
         backdropRemoveButton.isEnabled = connected && !busy && cleanHomeInstalled
         for (box in safeBoxes) {
@@ -1164,9 +1169,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Simple profile key, same rule as Clean Home: letters and numbers stay, the rest becomes "_". */
+    private fun normalizeProfileKey(raw: String): String {
+        val text = raw.trim().lowercase()
+        return text.replace(Regex("[^\\p{L}\\p{N}]+"), "_").trim('_')
+    }
+
+    /** File name on the TV: one shared photo, or one photo for a profile. */
+    private fun backdropRemoteName(key: String): String =
+        if (key.isEmpty()) BACKDROP_NAME else "backdrop-$key.jpg"
+
     private fun sendBackdrop() {
         if (busy || !connected || !cleanHomeInstalled) return
         if (!backdropFile.exists() || backdropFile.length() <= 0L) return
+        val profileRaw = backdropProfileEdit.text.toString()
+        prefs.edit().putString(KEY_BACKDROP_PROFILE, profileRaw).apply()
+        val key = normalizeProfileKey(profileRaw)
+        val remote = "$BACKDROP_DIR/${backdropRemoteName(key)}"
         busy = true
         backdropNote = "Sending the photo to the TV…"
         backdropNoteError = false
@@ -1176,8 +1195,8 @@ class MainActivity : AppCompatActivity() {
             var lost: String? = null
             try {
                 adb.shell("mkdir -p $BACKDROP_DIR")
-                adb.pushFile(backdropFile, "$BACKDROP_DIR/$BACKDROP_NAME")
-                val check = adb.shell("ls -l $BACKDROP_DIR/$BACKDROP_NAME").trim()
+                adb.pushFile(backdropFile, remote)
+                val check = adb.shell("ls -l $remote").trim()
                 if (check.isEmpty() || check.contains("No such file", ignoreCase = true)) {
                     throw IllegalStateException("The TV did not keep the photo file.")
                 }
@@ -1203,7 +1222,11 @@ class MainActivity : AppCompatActivity() {
                         backdropNoteError = true
                     }
                     else -> {
-                        backdropNote = "Photo sent to the TV. Clean Home shows it behind the apps, with a dark layer so the names stay easy to read."
+                        backdropNote = if (key.isEmpty()) {
+                            "Photo sent to the TV for all profiles. Clean Home shows it behind the apps, with a dark layer so the names stay easy to read."
+                        } else {
+                            "Photo sent to the TV for profile $key. Clean Home shows it when profile $key is active, with a dark layer so the names stay easy to read."
+                        }
                         backdropNoteError = false
                     }
                 }
@@ -1215,6 +1238,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun removeBackdrop() {
         if (busy || !connected || !cleanHomeInstalled) return
+        val profileRaw = backdropProfileEdit.text.toString()
+        prefs.edit().putString(KEY_BACKDROP_PROFILE, profileRaw).apply()
+        val key = normalizeProfileKey(profileRaw)
+        val remote = "$BACKDROP_DIR/${backdropRemoteName(key)}"
         busy = true
         backdropNote = "Removing the photo from the TV…"
         backdropNoteError = false
@@ -1223,7 +1250,7 @@ class MainActivity : AppCompatActivity() {
             var failure: String? = null
             var lost: String? = null
             try {
-                adb.shell("rm -f $BACKDROP_DIR/$BACKDROP_NAME")
+                adb.shell("rm -f $remote")
                 adb.shell("am start -n $CLEAN_PACKAGE/.HomeActivity")
             } catch (e: Exception) {
                 if (adb.isConnected) {
@@ -1246,7 +1273,11 @@ class MainActivity : AppCompatActivity() {
                         backdropNoteError = true
                     }
                     else -> {
-                        backdropNote = "Photo removed from the TV. Clean Home uses its plain dark background again."
+                        backdropNote = if (key.isEmpty()) {
+                            "All-profile photo removed from the TV. Profiles with their own photo keep it."
+                        } else {
+                            "Photo removed for profile $key. That profile shows the all-profile photo, or its plain dark background."
+                        }
                         backdropNoteError = false
                     }
                 }

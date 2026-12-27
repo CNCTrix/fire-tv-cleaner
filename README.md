@@ -140,11 +140,17 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
   not leave Clean Home (fixed in version 2.9). Press **Home** once to come back to Clean Home, or
   Clean Home returns by itself after 45 seconds. The Profiles tile works the same way, with up to
   2 minutes to pick a profile.
-- **Backdrop photo (optional):** choose a photo on the tablet and press **Send photo to TV**, or
-  push it with ADB. It goes only to the TV's app folder
-  (`/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`). Clean Home shows it behind the
-  apps with a light dark layer so the names stay easy to read. The photo is **not in the APK and
-  never goes to GitHub**. Remove it at any time; removing Clean Home also removes it.
+- **Backdrop photo, for each profile (optional):** choose a photo on the tablet and press
+  **Send photo to TV**, or push it with ADB. Each Fire TV profile can have its own photo: type the
+  profile name shown at the top of Clean Home (for example `robert`) in the profile name box before
+  you press **Send photo to TV**. Leave the box empty to send one photo for all profiles. Clean
+  Home uses `backdrop-<name>.jpg` for that profile when it exists, and `backdrop.jpg` for other
+  profiles. Photos go only to the TV's app folder
+  (`/sdcard/Android/data/com.firetv.cleanhome/files/`). Clean Home shows the photo behind the apps
+  with a light dark layer so the names stay easy to read. Photos are **not in the APK and never go
+  to GitHub**. Remove one profile's photo by typing its name and pressing **Remove photo from
+  TV**; leave the box empty to remove the all-profile photo. Removing Clean Home also removes the
+  photos.
 - **Why it needs a helper:** Fire OS ignores the default-launcher setting, so Clean Home cannot
   replace the launcher the normal way. Instead a small **Home helper** (an Accessibility service)
   watches for Amazon's home screen or the Home button and opens Clean Home at once. Amazon's home
