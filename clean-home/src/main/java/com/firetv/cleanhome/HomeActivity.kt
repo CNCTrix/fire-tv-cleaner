@@ -17,7 +17,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -66,13 +65,11 @@ class HomeActivity : Activity() {
     private var swallowKeyUp = KeyEvent.KEYCODE_UNKNOWN
     private var okLongFired = false
 
-    private lateinit var nowPlayingBar: LinearLayout
-    private lateinit var npIcon: ImageView
-    private lateinit var npText: TextView
-    private lateinit var npOpen: TextView
-    private lateinit var npStop: TextView
+    private var nowPlayingShown = false
+    private var nowPlaying: PlayingApp? = null
     private var nowPlayingKey: String? = null
     private var nowPlayingPkg = ""
+    private var nowPlayingOwnerProfile: String? = null
     private var lastOrderProfile = ""
 
     /** After a short wait, checks if the Fire TV profile changed while Clean Home was away. */
@@ -134,18 +131,17 @@ class HomeActivity : Activity() {
         hintView = findViewById(R.id.hint)
         backdropView = findViewById(R.id.backdrop)
         grid = findViewById(R.id.appGrid)
-        grid.layoutManager = GridLayoutManager(this, COLUMNS)
+        val layout = GridLayoutManager(this, COLUMNS)
+        layout.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int =
+                if (adapter.isNowPlayingPosition(position)) COLUMNS else 1
+        }
+        grid.layoutManager = layout
         grid.adapter = adapter
         grid.itemAnimator = null
 
-        nowPlayingBar = findViewById(R.id.nowPlayingBar)
-        npIcon = findViewById(R.id.npIcon)
-        npText = findViewById(R.id.npText)
-        npOpen = findViewById(R.id.npOpen)
-        npStop = findViewById(R.id.npStop)
-        npOpen.setOnClickListener { openNowPlaying() }
-        npStop.setOnClickListener { stopNowPlaying() }
-
+        nowPlayingOwnerProfile = prefs.getString(KEY_NP_PROFILE, null)
+        resetOrdersIfNecessary()
         refreshTiles(null)
     }
 
@@ -275,12 +271,6 @@ class HomeActivity : Activity() {
             if (code == swallow) return true
         }
 
-        // The Now playing Open and Stop buttons use the normal OK key. Do not open a tile.
-        val onNowPlayingButton = currentFocus === npOpen || currentFocus === npStop
-        if (onNowPlayingButton && movingIndex < 0) {
-            return super.dispatchKeyEvent(event)
-        }
-
         if (movingIndex >= 0) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 when (code) {
@@ -322,6 +312,11 @@ class HomeActivity : Activity() {
         }
 
         if (isOk) {
+            // The Now playing row has its own Open and Stop buttons. Let them handle OK.
+            val focused = currentFocus
+            if (focused != null && (focused.id == R.id.npOpen || focused.id == R.id.npStop)) {
+                return super.dispatchKeyEvent(event)
+            }
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
                     if (event.repeatCount == 0) {
@@ -348,34 +343,64 @@ class HomeActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    /**
+     * Stops the Now playing row from showing the same sound on every Fire TV profile. The row
+     * belongs to the profile that was active when the sound started. Other profiles hide it.
+     */
     private fun updateNowPlaying() {
         val playing = NowPlaying.detect(this)
+        val profile = currentProfileKey()
         if (playing == null) {
-            nowPlayingKey = null
-            nowPlayingPkg = ""
-            if (nowPlayingBar.visibility != View.GONE) {
-                val focus = currentFocus
-                nowPlayingBar.visibility = View.GONE
-                if (focus === npOpen || focus === npStop) focusTileAt(0)
+            if (!nowPlayingOwnerProfile.isNullOrEmpty()) {
+                prefs.edit().remove(KEY_NP_PROFILE).apply()
+                nowPlayingOwnerProfile = null
             }
+            setNowPlayingRow(null)
             return
         }
-        if (nowPlayingBar.visibility != View.VISIBLE) nowPlayingBar.visibility = View.VISIBLE
-        val key = playing.pkg + "|" + playing.label + "|" + (playing.title ?: "")
-        if (key == nowPlayingKey) return
-        nowPlayingKey = key
-        nowPlayingPkg = playing.pkg
-        val fallback = ContextCompat.getDrawable(this, R.drawable.ic_music_note)
-        npIcon.setImageDrawable(
-            if (playing.pkg.isNotEmpty()) NowPlaying.iconFor(this, playing.pkg) ?: fallback else fallback
-        )
-        val prefix = getString(R.string.now_playing_prefix)
-        npText.text = if (playing.title != null) {
-            "$prefix${playing.label} — ${playing.title}"
-        } else {
-            "$prefix${playing.label}"
+        if (nowPlayingOwnerProfile.isNullOrEmpty() && profile.isNotEmpty()) {
+            nowPlayingOwnerProfile = profile
+            prefs.edit().putString(KEY_NP_PROFILE, profile).apply()
         }
-        npOpen.visibility = if (playing.pkg.isNotEmpty()) View.VISIBLE else View.GONE
+        val owner = nowPlayingOwnerProfile
+        if (!owner.isNullOrEmpty() && profile.isNotEmpty() && owner != profile) {
+            // This sound belongs to another Fire TV profile. Do not show it here.
+            setNowPlayingRow(null)
+            return
+        }
+        setNowPlayingRow(playing)
+    }
+
+    private fun nowPlayingSignature(playing: PlayingApp): String =
+        playing.pkg + "|" + playing.label + "|" + (playing.title ?: "")
+
+    /** Adds or removes the Now playing row (the first row of the grid) and updates its text. */
+    private fun setNowPlayingRow(playing: PlayingApp?) {
+        val show = playing != null
+        val signature = if (playing != null) nowPlayingSignature(playing) else null
+        if (nowPlayingShown == show && nowPlayingKey == signature) return
+        val focus = currentFocus
+        val focusOnRow = focus != null && (focus.id == R.id.npOpen || focus.id == R.id.npStop)
+        nowPlayingShown = show
+        nowPlaying = playing
+        nowPlayingKey = signature
+        nowPlayingPkg = playing?.pkg ?: ""
+        adapter.notifyDataSetChanged()
+        if (focusOnRow && !show) focusTileAt(0)
+    }
+
+    /** Clears all saved app orders one time, so every profile starts in the default order. */
+    private fun resetOrdersIfNecessary() {
+        if (prefs.getBoolean(KEY_ORDER_RESET_V2, false)) return
+        val edit = prefs.edit()
+        for (key in prefs.all.keys.toList()) {
+            if (key == KEY_ORDER || key.startsWith("$KEY_ORDER:")) edit.remove(key)
+        }
+        edit.remove(KEY_ORDER_MIGRATED)
+        edit.remove(KEY_NP_PROFILE)
+        edit.putBoolean(KEY_ORDER_RESET_V2, true)
+        edit.apply()
+        nowPlayingOwnerProfile = null
     }
 
     private fun openNowPlaying() {
@@ -403,8 +428,13 @@ class HomeActivity : Activity() {
         val name = if (pkg.isNotEmpty()) NowPlaying.appLabel(this, pkg) else "Music"
         NowPlaying.stop(this, pkg)
         Toast.makeText(this, "Stopped $name.", Toast.LENGTH_SHORT).show()
-        if (currentFocus === npOpen || currentFocus === npStop) focusTileAt(0)
-        nowPlayingKey = null
+        val focus = currentFocus
+        if (focus != null && (focus.id == R.id.npOpen || focus.id == R.id.npStop)) focusTileAt(0)
+        if (!nowPlayingOwnerProfile.isNullOrEmpty()) {
+            prefs.edit().remove(KEY_NP_PROFILE).apply()
+            nowPlayingOwnerProfile = null
+        }
+        setNowPlayingRow(null)
         handler.removeCallbacks(nowPlayingTick)
         handler.postDelayed(nowPlayingTick, 900L)
     }
@@ -413,7 +443,7 @@ class HomeActivity : Activity() {
         if (!::grid.isInitialized) return null
         val child = grid.focusedChild ?: return null
         val holder = grid.getChildViewHolder(child) as? TileAdapter.Holder ?: return null
-        return adapter.tiles.getOrNull(holder.bindingAdapterPosition)
+        return adapter.tiles.getOrNull(holder.bindingAdapterPosition - adapter.offset())
     }
 
     private fun updateClock() {
@@ -527,16 +557,17 @@ class HomeActivity : Activity() {
 
     private fun focusTileAt(index: Int) {
         if (index < 0 || index >= adapter.tiles.size) return
+        val position = index + adapter.offset()
         grid.post {
-            grid.scrollToPosition(index)
+            grid.scrollToPosition(position)
             grid.post {
-                val holder = grid.findViewHolderForAdapterPosition(index)
+                val holder = grid.findViewHolderForAdapterPosition(position)
                 if (holder != null) {
                     holder.itemView.requestFocus()
                 } else {
                     grid.scrollBy(0, 1)
                     grid.scrollBy(0, -1)
-                    grid.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus()
+                    grid.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
                 }
             }
         }
@@ -677,7 +708,8 @@ class HomeActivity : Activity() {
         val item = list.removeAt(from)
         list.add(to, item)
         adapter.tiles = list
-        adapter.notifyItemMoved(from, to)
+        val offset = adapter.offset()
+        adapter.notifyItemMoved(from + offset, to + offset)
         movingIndex = to
         hintView.text = "Moving ${item.label}. Arrows change the place. OK saves. Back cancels."
         focusTileAt(to)
@@ -706,19 +738,47 @@ class HomeActivity : Activity() {
         hintView.text = getString(R.string.hint_default)
     }
 
-    private inner class TileAdapter : RecyclerView.Adapter<TileAdapter.Holder>() {
+    private inner class TileAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
         var tiles: List<Tile> = emptyList()
+
+        fun isNowPlayingPosition(position: Int): Boolean = nowPlayingShown && position == 0
+
+        fun offset(): Int = if (nowPlayingShown) 1 else 0
 
         inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
             val icon: ImageView = view.findViewById(R.id.tileIcon)
             val label: TextView = view.findViewById(R.id.tileLabel)
         }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-            val view = LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false)
+        inner class NowPlayingHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val icon: ImageView = view.findViewById(R.id.npIcon)
+            val text: TextView = view.findViewById(R.id.npText)
+            val open: TextView = view.findViewById(R.id.npOpen)
+            val stop: TextView = view.findViewById(R.id.npStop)
+        }
+
+        override fun getItemViewType(position: Int): Int =
+            if (isNowPlayingPosition(position)) 0 else 1
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             val density = parent.resources.displayMetrics.density
             val margin = (2 * density + 0.5f).toInt()
+            if (viewType == 0) {
+                val view = LayoutInflater.from(parent.context)
+                    .inflate(R.layout.item_now_playing, parent, false)
+                view.layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    setMargins(margin, margin, margin, margin)
+                }
+                val holder = NowPlayingHolder(view)
+                holder.open.setOnClickListener { openNowPlaying() }
+                holder.stop.setOnClickListener { stopNowPlaying() }
+                return holder
+            }
+            val view = LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false)
             val height = (138 * density + 0.5f).toInt()
             view.layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -729,25 +789,45 @@ class HomeActivity : Activity() {
             return Holder(view)
         }
 
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            val tile = tiles[position]
-            holder.icon.setImageDrawable(tile.icon)
-            holder.icon.alpha = ICON_ALPHA_IDLE
-            holder.itemView.scaleX = 1f
-            holder.itemView.scaleY = 1f
-            holder.label.text = tile.label
-            holder.itemView.setOnClickListener { open(tile) }
-            holder.itemView.onFocusChangeListener = View.OnFocusChangeListener { view, hasFocus ->
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            if (holder is NowPlayingHolder) {
+                val playing = nowPlaying ?: return
+                val fallback = ContextCompat.getDrawable(holder.itemView.context, R.drawable.ic_music_note)
+                holder.icon.setImageDrawable(
+                    if (playing.pkg.isNotEmpty()) {
+                        NowPlaying.iconFor(holder.itemView.context, playing.pkg) ?: fallback
+                    } else {
+                        fallback
+                    }
+                )
+                val prefix = holder.itemView.context.getString(R.string.now_playing_prefix)
+                holder.text.text = if (playing.title != null) {
+                    "$prefix${playing.label} — ${playing.title}"
+                } else {
+                    "$prefix${playing.label}"
+                }
+                holder.open.visibility = if (playing.pkg.isNotEmpty()) View.VISIBLE else View.GONE
+                return
+            }
+            val appHolder = holder as Holder
+            val tile = tiles[position - offset()]
+            appHolder.icon.setImageDrawable(tile.icon)
+            appHolder.icon.alpha = ICON_ALPHA_IDLE
+            appHolder.itemView.scaleX = 1f
+            appHolder.itemView.scaleY = 1f
+            appHolder.label.text = tile.label
+            appHolder.itemView.setOnClickListener { open(tile) }
+            appHolder.itemView.onFocusChangeListener = View.OnFocusChangeListener { view, hasFocus ->
                 val scale = if (hasFocus) 1.08f else 1f
                 view.animate().scaleX(scale).scaleY(scale).setDuration(90).start()
-                holder.icon.animate()
+                appHolder.icon.animate()
                     .alpha(if (hasFocus) 1f else ICON_ALPHA_IDLE)
                     .setDuration(90)
                     .start()
             }
         }
 
-        override fun getItemCount(): Int = tiles.size
+        override fun getItemCount(): Int = tiles.size + if (nowPlayingShown) 1 else 0
     }
 
     private companion object {
@@ -755,6 +835,8 @@ class HomeActivity : Activity() {
         const val KEY_ORDER = "tile_order"
         const val KEY_PROFILE = "fire_tv_profile"
         const val KEY_ORDER_MIGRATED = "tile_order_migrated"
+        const val KEY_ORDER_RESET_V2 = "tile_order_reset_v2"
+        const val KEY_NP_PROFILE = "now_playing_profile"
         const val BACKDROP_NAME = "backdrop.jpg"
         const val LONG_PRESS_MS = 600L
         const val ICON_ALPHA_IDLE = 0.8f

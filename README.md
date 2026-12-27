@@ -94,8 +94,10 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
   the other profiles. The Home helper reads the highlighted profile name in the Fire TV profile
   picker (after the screen has drawn) and the profile button on Amazon's home screen, and stores
   the order under that name. When Clean Home opens with a different profile order, it shows a
-  short message: "App order for profile: <name>". Apps that are not in the saved order (for
-  example a newly installed app) go at the end.
+  short message: "App order for profile: <name>". In version 2.1 all saved orders were cleared
+  one time, so every profile starts again with the default order: Settings, Profiles, then the
+  other apps in alphabetical order. Move apps in each profile to set its own order. Apps that
+  are not in the saved order (for example a newly installed app) go at the end.
 - **Profiles**: the **Profiles** tile first tries to open Fire TV's profile picker page directly.
   If Fire OS refuses (it protects that page), the tile pauses the Home helper, opens Amazon's
   home screen and the helper presses the profile button there (a button with "profile" in its
@@ -109,12 +111,14 @@ Clean Home is a simple home screen for the TV. It is one APK with two parts:
   home screen. A single tap never goes native. A single Home press returns to Clean Home sooner;
   without a press, Clean Home returns by itself after 45 seconds. The Profiles tile works the
   same way, with up to 2 minutes to pick a profile.
-- **Now playing bar**: when an app keeps playing sound after you leave it, a bar shows at the top
-  with the app logo, "Now playing: <app name>" and the song or video name when the app gives it.
-  Press Up from the top row of apps to reach it. **Open** goes back to that app. **Stop** pauses
-  the sound, sends the pause and stop media keys, and asks the TV to close the app's background
-  work. When only sound is known but the app name is not, the bar shows "Now playing: Music" with
-  **Stop**. The bar is hidden when nothing is playing.
+- **Now playing row**: when an app keeps playing sound after you leave it, a row shows as the
+  first row of the app grid, with the app logo, "Now playing: <app name>" and the song or video
+  name when the app gives it. Press Up from the first row of apps to reach it (or use the arrows
+  in the grid). **Open** goes back to that app. **Stop** pauses the sound, sends the pause and stop
+  media keys, and asks the TV to close the app's background work. When only sound is known but the
+  app name is not, the row shows "Now playing: Music" with **Stop**. The row is hidden when nothing
+  is playing. The row belongs to the Fire TV profile that was open when the sound started: other
+  profiles do not show it, so each profile sees only its own Now playing row.
 - **Backdrop photo (optional)**: choose a photo on the tablet and press **Send photo to TV**. The
   photo goes only to the TV's app folder
   (`/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`) and Clean Home shows it behind
@@ -316,10 +320,12 @@ Run this on the tablet after the install. The app is a debug build.
     different app in profile B. Switch back to profile A: its order must be the same as before,
     and the message must show profile A's name.
 17. **Now playing**: open a music app and start a song, then press Home to come back to Clean
-    Home. A bar at the top shows the app logo and "Now playing: <app>". Press Up from the top row
-    of apps to reach it. Press **Open** on **Stop** (Left/Right then OK). **Open** returns to the
-    app. **Stop** stops the sound and closes its background work; the bar disappears. Check that
-    the bar is gone when nothing is playing.
+    Home. The first row of the app grid shows the app logo and "Now playing: <app>". Press Down
+    into the apps, then Up again; focus must reach **Open** and **Stop** with Left/Right. Press OK
+    on **Open** to return to the app. Press OK on **Stop** to stop the sound and close its
+    background work; the row disappears. Check that the row is gone when nothing is playing. Start
+    a song in profile A, switch to profile B, and check that profile B does not show profile A's
+    Now playing row.
 18. **Clean Home removal**: press **Remove Clean Home**. The TV returns to Amazon's home screen and
     the Home button opens Amazon's home screen again. Nothing else on the TV changed. The backdrop
     photo is gone with the app.
@@ -344,7 +350,11 @@ Run this on the tablet after the install. The app is a debug build.
 - The 7-second Home hold depends on Fire OS opening its quick settings panel (or older settings
   HUD) while Home is held. On some builds the remote's Settings button opens the same panel, so
   leaving that panel open for 7 seconds also goes to Amazon's home screen. Press Home to return.
-- The Now playing bar finds an app through the system media sessions. A player that does not
+- The Now playing row belongs to the Fire TV profile that was open when the sound started. If you
+  switch profiles while sound keeps playing, the row is hidden in the other profile. Switch back,
+  or open the app and close it there. The TV does not tell apps which profile started the sound,
+  so Clean Home remembers the profile that was open at the first sound.
+- The Now playing row finds an app through the system media sessions. A player that does not
   publish a media session still shows as "Now playing: Music" when sound is playing, with **Stop**.
   **Stop** pauses the sound and asks the TV to close the app's background work; it cannot force
   close another app. If a rare player keeps playing, open it with **Open** and close it there. The
