@@ -87,7 +87,9 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
 - **App grid layout:** apps appear as a grid of icons with their names below, **8 apps per row**,
   like a phone's app drawer or home screen. There are no boxes around the icons, no banners and no
   "Sponsored" rows. Logos are see-through (80%) and the selected app gets bigger and solid.
-- **Clock and date:** a simple clock and date sit at the top, with a one-line hint for the remote.
+- **Clock, date and profile name:** a simple clock and date sit at the top, with the current Fire TV
+  profile name under the date (for example "Profile: john") and a one-line hint for the remote.
+  Check this name when you switch profiles: each profile has its own saved order.
 - **No ads or recommendations:** Clean Home shows only your apps, plus a **Settings** tile (opens
   Fire TV Settings) and a **Profiles** tile (opens Fire TV profiles). Every installed TV app stays
   reachable. Apps are in alphabetical order at first, and you can move them.
@@ -101,18 +103,24 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
   separately for each Fire TV profile, so profile B does not show profile A's open apps.
 - **Your own app order, for each profile:** hold **OK** on any normal app for about half a second
   until the hint says "Moving …". Use the arrows to move it, press **OK** to save, or **Back** to
-  cancel. Each Fire TV profile keeps its own order. The Home helper reads the profile name from
-  the Fire TV profile picker and from the profile button on Amazon's home screen, and stores the
-  order under that name. Clean Home watches for a profile change while it is open and reloads the
-  order for the new profile. When the order changes with a new profile, it shows "App order for
-  profile: `<name>`". In version 2.5 all saved orders and open app lists were cleared one time, so
-  every profile started again with the default order: Settings, Profiles, then apps A to Z. Newly
-  installed apps go at the end.
+  cancel. Each Fire TV profile has its own saved order and its own open apps list. There is no
+  shared list between profiles, so profile B can never load or overwrite profile A's order. The
+  Home helper reads the profile name from the Fire TV profile picker. The name you pick in the
+  picker wins for 15 seconds, so the old name on Amazon's home screen cannot replace it. If the
+  picker choice was not read, Clean Home waits a moment on Amazon's home screen and reads the
+  profile button there. Clean Home shows the profile name at the top of the screen and shows "App
+  order for profile: `<name>`" when the profile changes. In version 2.6 all saved orders and open
+  app lists were cleared one time again, so every profile started with the default order:
+  Settings, Profiles, then apps A to Z. Newly installed apps go at the end.
 - **Reset app order to A–Z for every profile:** in the tablet app, press **Reset app order to A–Z
   for every profile**. It removes the saved order and the open apps lists for all Fire TV profiles,
   so every profile shows Settings, Profiles, then apps A to Z again. This works even when Clean
   Home is not open. Clean Home also resets all profiles one time by itself when it updates to
-  version 2.5.
+  version 2.6.
+- **Reset the order for one profile:** open the Fire TV profile you want on the TV, then press
+  **Reset app order to A–Z for the profile on the TV now** in the tablet app. Only that profile
+  goes back to Settings, Profiles, then apps A to Z. Its open apps list is cleared too. Other
+  profiles keep their own order.
 - **Profiles tile:** opens Fire TV's profile picker page. If Fire OS refuses the direct start, the
   tile opens Amazon's home screen and the helper presses the profile button there for you. When
   the picker closes, Clean Home comes back with the chosen profile. Kids profiles are separate
@@ -596,8 +604,13 @@ the ADB commands.
 12. **Reorder:** on an app, hold OK for about half a second until the hint says "Moving …". Use the
     arrows to move it. Press OK. Open another app and return with Home; the new order is still
     there. Hold OK on an app, move it, then press Back; the order goes back to what it was.
-    **Reset to A–Z:** press **Reset app order to A–Z for every profile** in the tablet app. On each
-    TV profile, Clean Home must show Settings, Profiles, then apps A to Z again, with no open apps.
+    **Reset to A–Z for all profiles:** press **Reset app order to A–Z for every profile** in the
+    tablet app. On each TV profile, Clean Home must show Settings, Profiles, then apps A to Z again,
+    with no open apps.
+    **Reset to A–Z for one profile:** open a profile that has a moved app, check its name at the top
+    of Clean Home, then press **Reset app order to A–Z for the profile on the TV now** in the tablet
+    app. Only that profile must show Settings, Profiles, then apps A to Z, with no open apps. The
+    other profiles must keep their own order.
 13. **Backdrop photo:** press **Choose photo**, pick a photo, then press **Send photo to TV**. The
     TV opens Clean Home with the photo showing through the light dark layer. Press **Remove photo
     from TV**; the plain dark background returns.
@@ -609,11 +622,13 @@ the ADB commands.
     profile. Clean Home should come back with that profile. Do the same on a Kids profile if the
     TV allows Clean Home there.
 16. **Per-profile order:** press **Reset app order to A–Z for every profile** in the tablet app
-    first. In profile A, move one app to a new place and press OK to save. Press the Profiles tile
-    and pick profile B. Clean Home should show "App order for profile: …" with a different name.
-    Profile B shows A to Z. Move a different app in profile B. Switch back to profile A: its order
-    must be the same as before, and the message must show profile A's name. Do the same with a
-    third profile, if the TV has one.
+    first. Check the profile name at the top of Clean Home in profile A. Move one app to a new
+    place and press OK to save. Press the Profiles tile and pick profile B. Clean Home should show
+    "App order for profile: …" with a different name, and the name at the top must change to
+    profile B's name. Profile B shows A to Z. Move a different app in profile B. Switch back to
+    profile A: the name at the top must show profile A again, and its order must be the same as
+    before. Do the same with the third profile. Each profile must keep its own order after a full
+    trip through all three profiles and back to the first one.
 17. **Open apps:** open Netflix, press Home, then open Hulu, press Home, and do the same with two
     or three more apps (for example HBO Max, YouTube, Stremio). Each app you left with Home must
     move to the front of the grid (top row, newest first) with an **OPEN** badge under its name.
@@ -643,10 +658,13 @@ the ADB commands.
   device in this update. The iPhone/iPad path needs a third-party App Store ADB app; it is not
   tested by this project.
 - Per-profile app order depends on Fire TV showing the profile name in the accessibility text of
-  the profile picker or the profile button on Amazon's home screen. If a TV shows no profile name
-  there, the profiles share one order. The Android app's "App order for profile: `<name>`" message
-  shows the name Clean Home found. If an order looks wrong, press **Reset app order to A–Z for
-  every profile** and set the order again.
+  the profile picker or the profile button on Amazon's home screen. Clean Home ignores generic
+  labels such as "Profile picture". If a TV shows no profile name at all, a profile uses its own
+  "default" slot and not another profile's order; in that rare case the name at the top says
+  "Profile: default". The Android app's "App order for profile: `<name>`" message and the name at
+  the top of Clean Home show the name Clean Home found. If an order looks wrong, press **Reset app
+  order to A–Z for the profile on the TV now** or **Reset app order to A–Z for every profile**,
+  then set the order again.
 - The Home helper can be glitchy on some TVs: Amazon's home screen may show briefly while switching
   apps or profiles, and the grid can lag. The 7-second Home hold depends on Fire OS opening its
   quick settings panel (or older settings HUD) while Home is held: when that panel stays open for

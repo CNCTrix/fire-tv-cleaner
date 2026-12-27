@@ -225,6 +225,19 @@
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
+            <Button
+                android:id="@+id/cleanResetProfileButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_button_secondary"
+                android:minHeight="50dp"
+                android:text="Reset app order to A–Z for the profile on the TV now"
+                android:textAllCaps="false"
+                android:textColor="@color/text"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
             <TextView
                 android:id="@+id/cleanStatus"
                 android:layout_width="match_parent"

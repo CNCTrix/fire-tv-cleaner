@@ -70,6 +70,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="com.firetv.cleanhome.RESET_ORDER" />
+                <action android:name="com.firetv.cleanhome.RESET_PROFILE_ORDER" />
             </intent-filter>
         </receiver>
 

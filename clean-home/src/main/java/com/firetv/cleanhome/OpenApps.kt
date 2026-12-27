@@ -7,44 +7,24 @@ import android.content.Intent
 /**
  * Apps that were opened and left with the Home button. Pressing Home on Fire TV keeps an app
  * open in the background, so Clean Home puts these apps at the front of the app grid.
- * The list is kept separately for each Fire TV profile.
+ * The list is kept separately for each Fire TV profile, with no shared fallback list.
  */
 object OpenApps {
 
     const val MAX = 6
-    private const val PREFS = "clean_home"
-    private const val KEY_PROFILE = "fire_tv_profile"
-    const val KEY_BASE = "open_apps"
+    private const val PREFS = ProfileKey.PREFS
+    const val KEY_BASE = ProfileKey.KEY_OPEN_APPS
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun profileKey(context: Context): String {
-        val raw = prefs(context).getString(KEY_PROFILE, "") ?: ""
-        return raw.trim().lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
-    }
-
-    private fun key(context: Context): String {
-        val profile = profileKey(context)
-        return if (profile.isEmpty()) KEY_BASE else "$KEY_BASE:$profile"
-    }
+    private fun key(context: Context): String =
+        ProfileKey.openKey(ProfileKey.current(context))
 
     /** Packages of the open apps for the current Fire TV profile, most recent first. */
     @Synchronized
     fun list(context: Context): List<String> {
-        val p = prefs(context)
-        val profile = profileKey(context)
-        val key = if (profile.isEmpty()) KEY_BASE else "$KEY_BASE:$profile"
-        var raw = p.getString(key, null)
-        // If apps were saved before the profile name was known, keep them for this profile.
-        if (profile.isNotEmpty()) {
-            val base = p.getString(KEY_BASE, "") ?: ""
-            if (base.isNotEmpty() && raw.isNullOrEmpty()) {
-                p.edit().putString(key, base).remove(KEY_BASE).apply()
-                raw = base
-            }
-        }
-        if (raw == null) return emptyList()
+        val raw = prefs(context).getString(key(context), null) ?: return emptyList()
         return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 

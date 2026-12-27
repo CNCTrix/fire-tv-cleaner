@@ -48,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cleanInstallButton: Button
     private lateinit var cleanRemoveButton: Button
     private lateinit var cleanResetOrderButton: Button
+    private lateinit var cleanResetProfileButton: Button
     private lateinit var cleanStatus: TextView
     private lateinit var dnsCard: View
     private lateinit var dnsOnButton: Button
@@ -210,6 +211,7 @@ class MainActivity : AppCompatActivity() {
         cleanInstallButton = findViewById(R.id.cleanInstallButton)
         cleanRemoveButton = findViewById(R.id.cleanRemoveButton)
         cleanResetOrderButton = findViewById(R.id.cleanResetOrderButton)
+        cleanResetProfileButton = findViewById(R.id.cleanResetProfileButton)
         cleanStatus = findViewById(R.id.cleanStatus)
         dnsCard = findViewById(R.id.dnsCard)
         dnsOnButton = findViewById(R.id.dnsOnButton)
@@ -228,6 +230,7 @@ class MainActivity : AppCompatActivity() {
         cleanInstallButton.setOnClickListener { installCleanHome() }
         cleanRemoveButton.setOnClickListener { removeCleanHome() }
         cleanResetOrderButton.setOnClickListener { resetAppOrder() }
+        cleanResetProfileButton.setOnClickListener { resetProfileAppOrder() }
         dnsOnButton.setOnClickListener { enableDns() }
         dnsOffButton.setOnClickListener { disableDns() }
         backdropPickButton.setOnClickListener { pickBackdrop.launch(arrayOf("image/*")) }
@@ -257,6 +260,7 @@ class MainActivity : AppCompatActivity() {
         cleanInstallButton.isEnabled = connected && !busy
         cleanRemoveButton.isEnabled = connected && !busy && cleanHomeInstalled
         cleanResetOrderButton.isEnabled = connected && !busy && cleanHomeInstalled
+        cleanResetProfileButton.isEnabled = connected && !busy && cleanHomeInstalled
         val hasPhoto = ::backdropFile.isInitialized && backdropFile.exists() && backdropFile.length() > 0L
         backdropPickButton.isEnabled = connected && !busy
         backdropSendButton.isEnabled = connected && !busy && cleanHomeInstalled && hasPhoto
@@ -455,6 +459,7 @@ class MainActivity : AppCompatActivity() {
         cleanInstallButton.text = if (cleanHomeInstalled) "Reinstall Clean Home" else "Install Clean Home"
         cleanRemoveButton.isEnabled = connected && !busy && cleanHomeInstalled
         cleanResetOrderButton.isEnabled = connected && !busy && cleanHomeInstalled
+        cleanResetProfileButton.isEnabled = connected && !busy && cleanHomeInstalled
         cleanStatus.text = if (cleanHomeInstalled) {
             "Clean Home is installed on this TV. Press Reinstall Clean Home after each tablet update. Press Home on the TV remote to open it."
         } else {
@@ -859,6 +864,49 @@ class MainActivity : AppCompatActivity() {
                     else -> {
                         cleanStatus.setTextColor(getColor(R.color.ok))
                         cleanStatus.text = "App order was reset to A–Z for every Fire TV profile. Settings and Profiles are first, then apps A to Z. Open apps lists were cleared too."
+                    }
+                }
+                updateUi()
+            }
+        }
+    }
+
+    /** Removes the saved app order and open apps only for the profile that is open on the TV now. */
+    private fun resetProfileAppOrder() {
+        if (busy || !connected || !cleanHomeInstalled) return
+        busy = true
+        updateUi()
+        cleanStatus.setTextColor(getColor(R.color.text_dim))
+        cleanStatus.text = "Resetting the app order for the profile on the TV…"
+        executor.execute {
+            var failure: String? = null
+            var lost: String? = null
+            try {
+                adb.shell("am broadcast -a $CLEAN_PACKAGE.RESET_PROFILE_ORDER -p $CLEAN_PACKAGE")
+                adb.shell("am start -n $CLEAN_PACKAGE/.HomeActivity")
+            } catch (e: Exception) {
+                if (adb.isConnected) {
+                    failure = e.message ?: e.javaClass.simpleName
+                } else {
+                    lost = e.message ?: e.javaClass.simpleName
+                }
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                busy = false
+                when {
+                    lost != null -> {
+                        connected = false
+                        cleanStatus.setTextColor(getColor(R.color.error))
+                        cleanStatus.text = "Lost the connection to the TV: $lost\nPress Connect again to check."
+                    }
+                    failure != null -> {
+                        cleanStatus.setTextColor(getColor(R.color.error))
+                        cleanStatus.text = "Could not reset the app order: $failure"
+                    }
+                    else -> {
+                        cleanStatus.setTextColor(getColor(R.color.ok))
+                        cleanStatus.text = "App order was reset to A–Z for the Fire TV profile that is open now. See the profile name at the top of Clean Home. Other profiles keep their own order."
                     }
                 }
                 updateUi()

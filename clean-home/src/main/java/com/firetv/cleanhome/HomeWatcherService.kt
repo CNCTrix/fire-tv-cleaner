@@ -55,6 +55,8 @@ class HomeWatcherService : AccessibilityService() {
     private var pickerFront = false
     private var pickerCandidate: String? = null
     private var pickerClicked: String? = null
+    private var pickerClosedWithChoice = false
+    private var pickerReturnStart = 0L
     private var profileClickAttempts = 0
     private var reassertCount = 0
     private val handler = Handler(Looper.getMainLooper())
@@ -93,6 +95,24 @@ class HomeWatcherService : AccessibilityService() {
         try {
             performGlobalAction(GLOBAL_ACTION_HOME)
         } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * After the picker closes without a captured choice, stays on Amazon's home screen for a
+     * short time to read the new profile name from the profile button, then returns to Clean Home.
+     */
+    private val returnFromPicker: Runnable = object : Runnable {
+        override fun run() {
+            if (!profilesPauseActive()) return
+            captureProfileFromLauncherOnce()
+            if (SystemClock.elapsedRealtime() - pickerReturnStart >= PICKER_RETURN_WAIT_MS) {
+                clearProfilesPause()
+                amazonHomeInFront = false
+                redirect(false)
+                return
+            }
+            handler.postDelayed(this, 250L)
         }
     }
 
@@ -240,7 +260,12 @@ class HomeWatcherService : AccessibilityService() {
             val chosen = pickerClicked ?: pickerCandidate
             pickerClicked = null
             pickerCandidate = null
-            if (chosen != null) recordProfileName(chosen)
+            if (chosen != null && profileKeyFrom(chosen) != null) {
+                recordProfileName(chosen, true)
+                pickerClosedWithChoice = true
+            } else {
+                pickerClosedWithChoice = false
+            }
         }
 
         if (pkg == packageName) {
@@ -263,7 +288,9 @@ class HomeWatcherService : AccessibilityService() {
                 pickerFront = true
                 pickerCandidate = null
                 pickerClicked = null
+                pickerClosedWithChoice = false
                 handler.removeCallbacks(pickerPoll)
+                handler.removeCallbacks(returnFromPicker)
                 handler.postDelayed(pickerPoll, 350L)
             }
             amazonHomeInFront = false
@@ -332,9 +359,16 @@ class HomeWatcherService : AccessibilityService() {
         // The profile picker just closed and Amazon's home came back. Return to Clean Home.
         if (pickerSeen && profilesPauseActive()) {
             pickerSeen = false
-            clearProfilesPause()
-            amazonHomeInFront = false
-            redirect(false)
+            if (pickerClosedWithChoice) {
+                clearProfilesPause()
+                amazonHomeInFront = false
+                redirect(false)
+                return
+            }
+            // The choice was not captured. Wait a moment and read the profile button instead.
+            handler.removeCallbacks(returnFromPicker)
+            pickerReturnStart = SystemClock.elapsedRealtime()
+            handler.postDelayed(returnFromPicker, 350L)
             return
         }
 
@@ -458,34 +492,64 @@ class HomeWatcherService : AccessibilityService() {
         return null
     }
 
-    /** Turns a profile label into a simple key, or null when it is menu text, not a profile. */
+    /**
+     * Turns a profile label into a simple key, or null when it is menu text or a generic avatar
+     * label, not a profile name. Names come in different shapes, for example "John", "John's
+     * profile", "Profile: John" or "Profile picture for John". They all give "john".
+     */
     private fun profileKeyFrom(raw: String?): String? {
-        val text = raw?.trim()?.lowercase() ?: return null
-        if (text.isEmpty() || text.length > 40) return null
-        if (text == "profile" || text == "profiles") return null
-        if (text.startsWith("who") && text.contains("watching")) return null
-        val ignored = listOf(
-            "add ", "add profile", "edit", "settings", "manage", "delete", "remove",
-            "cancel", "back", "done", "switch profile", "create", "new profile", "current"
+        val lower = raw?.trim()?.lowercase() ?: return null
+        if (lower.isEmpty() || lower.length > 60) return null
+        // Letters and numbers stay. Everything else becomes a single space.
+        val compact = lower.replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        if (compact.isEmpty()) return null
+        // Whole labels that are menus, not profile names.
+        if (compact == "who s watching" || compact == "whos watching") return null
+        if (compact.startsWith("who s watching ") || compact.startsWith("whos watching ")) return null
+        val actions = setOf(
+            "add", "edit", "delete", "remove", "cancel", "back", "done", "create",
+            "new", "manage", "settings", "switch", "select", "choose", "ok"
         )
-        for (word in ignored) if (text.contains(word)) return null
-        // Names come in different shapes, for example "John", "John's profile" or
-        // "Profiles: John". They all give the same key "john".
-        val name = text
-            .replace("'s profile", " ")
-            .replace(Regex("\\bprofiles?\\b"), " ")
-            .replace(Regex("\\bswitch\\b"), " ")
-            .replace(Regex("[^a-z0-9]+"), "_")
-            .trim('_')
-        return name.ifEmpty { null }
+        // Wrapper words that Fire TV adds around the name.
+        val wrappers = setOf(
+            "profile", "profiles", "switch", "current", "selected", "active",
+            "account", "accounts", "for", "of", "picture", "image", "photo",
+            "icon", "avatar", "s"
+        )
+        val tokens = compact.split(" ").filter { it.isNotEmpty() }
+        val kept = tokens.filter { it !in wrappers }
+        // A menu action alone (for example "Edit profile" or "Add profile") is not a name.
+        if (kept.isEmpty()) return null
+        if (kept.size == 1 && kept[0] in actions) return null
+        val name = kept.joinToString("_")
+        if (name.length > 30) return null
+        // A generic avatar word is not a profile name.
+        val generic = setOf(
+            "picture", "image", "photo", "icon", "avatar", "button", "menu", "bar",
+            "header", "screen", "tile", "card", "home", "launcher"
+        )
+        if (name in generic) return null
+        return name
     }
 
-    /** Stores a profile name, ignoring menu words that are not a profile. */
-    private fun recordProfileName(raw: String?) {
+    /**
+     * Stores a profile name. A name chosen in the picker is locked for a short time, so the old
+     * name on Amazon's home screen cannot replace it while the new profile loads.
+     */
+    private fun recordProfileName(raw: String?, fromPicker: Boolean = false) {
         val name = profileKeyFrom(raw) ?: return
-        val current = prefs().getString(KEY_PROFILE, "") ?: ""
+        val p = prefs()
+        if (fromPicker) {
+            val edit = p.edit().putLong(KEY_PROFILE_LOCK_UNTIL, System.currentTimeMillis() + PROFILE_LOCK_MS)
+            if ((p.getString(KEY_PROFILE, "") ?: "") != name) edit.putString(KEY_PROFILE, name)
+            edit.apply()
+            return
+        }
+        val current = p.getString(KEY_PROFILE, "") ?: ""
+        val lockUntil = p.getLong(KEY_PROFILE_LOCK_UNTIL, 0L)
+        if (current.isNotEmpty() && System.currentTimeMillis() < lockUntil) return
         if (current == name) return
-        prefs().edit().putString(KEY_PROFILE, name).apply()
+        p.edit().putString(KEY_PROFILE, name).apply()
     }
 
     private fun nodeLabel(node: AccessibilityNodeInfo): String? {
@@ -579,12 +643,52 @@ class HomeWatcherService : AccessibilityService() {
                 val root = w.root ?: continue
                 val pkg = root.packageName?.toString() ?: continue
                 if (pkg != AMAZON_LAUNCHER && pkg != KIDS_LAUNCHER) continue
-                val node = findProfileNode(root, 0) ?: continue
-                val label = nodeLabel(node) ?: firstTextInside(node, 0)
-                if (label != null) recordProfileName(label)
+                val label = findProfileLabel(root, 0) ?: continue
+                recordProfileName(label)
             }
         } catch (_: Exception) {
         }
+    }
+
+    /** Finds a usable profile name on a profile node, or null when the node has no real name. */
+    private fun profileTextFor(node: AccessibilityNodeInfo, depth: Int): String? {
+        if (depth > 4) return null
+        val own = nodeLabel(node)
+        if (own != null && profileKeyFrom(own) != null) return own
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val hit = profileTextFor(child, depth + 1)
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    /** Walks Amazon's home screen tree for the profile button and returns its profile name. */
+    private fun findProfileLabel(node: AccessibilityNodeInfo, depth: Int): String? {
+        if (depth > 24) return null
+        val id = node.viewIdResourceName?.lowercase() ?: ""
+        val desc = node.contentDescription?.toString()?.lowercase() ?: ""
+        val text = node.text?.toString()?.lowercase() ?: ""
+        val label = "$desc $text".trim()
+        if (!id.contains("settings") && !label.contains("settings")) {
+            val looksProfile = id.contains("profile") ||
+                label.contains("who's watching") ||
+                label.contains("whos watching") ||
+                label.contains("switch profile") ||
+                label == "profiles" ||
+                label == "profile" ||
+                label.startsWith("profile ")
+            if (looksProfile) {
+                val name = profileTextFor(node, 0)
+                if (name != null) return name
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val hit = findProfileLabel(child, depth + 1)
+            if (hit != null) return hit
+        }
+        return null
     }
 
     /** Finds and presses the profile button on Amazon's home screen. */
@@ -782,6 +886,7 @@ class HomeWatcherService : AccessibilityService() {
         const val KEY_IGNORE_HOME = "ignore_home_broadcast_until"
         const val KEY_AUTO_CLICK = "profiles_auto_click"
         const val KEY_PROFILE = "fire_tv_profile"
+        const val KEY_PROFILE_LOCK_UNTIL = "profile_picker_lock_until"
 
         @Volatile
         private var running: HomeWatcherService? = null
@@ -802,6 +907,8 @@ class HomeWatcherService : AccessibilityService() {
         private const val ALARM_REQUEST_CODE = 41
         private const val HOLD_ESCAPE_MS = 7000L
         private const val ESCAPE_PAUSE_MS = 45_000L
+        private const val PROFILE_LOCK_MS = 15_000L
+        private const val PICKER_RETURN_WAIT_MS = 1500L
         private const val COVER_MAX_MS = 1800L
         private const val COVER_COLOR = 0xFF0E1319.toInt()
     }

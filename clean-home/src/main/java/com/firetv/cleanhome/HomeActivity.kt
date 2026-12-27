@@ -51,6 +51,7 @@ class HomeActivity : Activity() {
     private lateinit var grid: RecyclerView
     private lateinit var clockView: TextView
     private lateinit var dateView: TextView
+    private lateinit var profileView: TextView
     private lateinit var hintView: TextView
     private lateinit var backdropView: ImageView
     private var backdropStamp: Pair<Long, Long>? = null
@@ -121,22 +122,33 @@ class HomeActivity : Activity() {
 
     private val prefs by lazy { getSharedPreferences("clean_home", Context.MODE_PRIVATE) }
 
-    /** Clears every saved order and open app list, then shows the A to Z order. */
+    /** Clears saved orders and open app lists, then shows the A to Z order. */
     private val resetReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != ACTION_RESET_ORDER) return
+            val action = intent?.action ?: return
+            if (action != ACTION_RESET_ORDER && action != ACTION_RESET_PROFILE_ORDER) return
             if (movingIndex >= 0) finishMove(false)
-            resetAllOrders(this@HomeActivity)
+            if (action == ACTION_RESET_ORDER) {
+                resetAllOrders(this@HomeActivity)
+                Toast.makeText(
+                    this@HomeActivity,
+                    "All profiles reset to alphabetical order.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                val profile = resetCurrentProfileOrders(this@HomeActivity)
+                val name = if (profile.isEmpty()) "this profile" else "profile $profile"
+                Toast.makeText(
+                    this@HomeActivity,
+                    "App order for $name reset to A to Z.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
             openPackages = emptyList()
             playingPkg = ""
             openSignature = null
             updateOpenApps()
             resetHint()
-            Toast.makeText(
-                this@HomeActivity,
-                "All profiles reset to alphabetical order.",
-                Toast.LENGTH_LONG
-            ).show()
         }
     }
 
@@ -161,6 +173,7 @@ class HomeActivity : Activity() {
 
         clockView = findViewById(R.id.clock)
         dateView = findViewById(R.id.date)
+        profileView = findViewById(R.id.profileLabel)
         hintView = findViewById(R.id.hint)
         backdropView = findViewById(R.id.backdrop)
         grid = findViewById(R.id.appGrid)
@@ -169,10 +182,14 @@ class HomeActivity : Activity() {
         grid.itemAnimator = null
 
         try {
+            val resetFilter = IntentFilter().apply {
+                addAction(ACTION_RESET_ORDER)
+                addAction(ACTION_RESET_PROFILE_ORDER)
+            }
             ContextCompat.registerReceiver(
                 this,
                 resetReceiver,
-                IntentFilter(ACTION_RESET_ORDER),
+                resetFilter,
                 ContextCompat.RECEIVER_EXPORTED
             )
         } catch (_: Exception) {
@@ -196,8 +213,17 @@ class HomeActivity : Activity() {
         loadBackdrop()
         // Refresh the tile list: an app may have been installed or removed while away.
         val focusedId = focusedTile()?.id
+        val beforeProfile = lastOrderProfile
         updateOpenApps()
         refreshTiles(focusedId)
+        val nowProfile = currentProfileKey()
+        if (nowProfile.isNotEmpty() && nowProfile != beforeProfile) {
+            Toast.makeText(
+                this@HomeActivity,
+                "App order for profile: $nowProfile",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
         showHelperState()
     }
 
@@ -412,7 +438,7 @@ class HomeActivity : Activity() {
 
     /** Clears all saved app orders one time, so every profile starts in the default order. */
     private fun resetOrdersIfNecessary() {
-        if (prefs.getBoolean(KEY_ORDER_RESET_V3, false)) return
+        if (prefs.getBoolean(KEY_ORDER_RESET_V4, false)) return
         resetAllOrders(this)
     }
 
@@ -444,41 +470,26 @@ class HomeActivity : Activity() {
     /**
      * Each Fire TV profile gets its own app order. Adult Fire TV profiles share one Android user,
      * so the order is stored under the profile name that the Home helper read from Fire TV.
+     * There is no shared or fallback order between profiles.
      */
-    private fun currentProfileKey(): String {
-        val raw = prefs.getString(KEY_PROFILE, "") ?: ""
-        return raw.trim().lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
-    }
+    private fun currentProfileKey(): String = ProfileKey.current(this)
 
-    private fun orderPrefKey(profile: String = currentProfileKey()): String {
-        return if (profile.isEmpty()) KEY_ORDER else "$KEY_ORDER:$profile"
-    }
+    private fun orderPrefKey(profile: String = currentProfileKey()): String =
+        ProfileKey.orderKey(profile)
 
     private fun savedOrder(profile: String = currentProfileKey()): List<String> {
-        val key = orderPrefKey(profile)
-        var raw = prefs.getString(key, null)
-        // Keep an order saved under the old profile key shape (for example "s_john").
-        if (raw == null && key.startsWith("$KEY_ORDER:")) {
-            val name = key.removePrefix("$KEY_ORDER:")
-            val alt = prefs.getString("$KEY_ORDER:s_$name", null)
-            if (alt != null) {
-                prefs.edit().putString(key, alt).apply()
-                raw = alt
-            }
-        }
-        // Keep the order saved before profiles had separate lists for the first profile seen.
-        if (raw == null && key != KEY_ORDER) {
-            val legacy = prefs.getString(KEY_ORDER, null)
-            if (legacy != null && !prefs.getBoolean(KEY_ORDER_MIGRATED, false)) {
-                prefs.edit()
-                    .putString(key, legacy)
-                    .putBoolean(KEY_ORDER_MIGRATED, true)
-                    .apply()
-                raw = legacy
-            }
-        }
-        if (raw == null) return emptyList()
+        val raw = prefs.getString(orderPrefKey(profile), null) ?: return emptyList()
         return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    /** Shows the profile that Clean Home is using now, so the user can check it. */
+    private fun updateProfileLabel() {
+        val name = prefs.getString(KEY_PROFILE, "") ?: ""
+        profileView.text = if (name.isEmpty()) {
+            "Profile: not known yet. Open Profiles and pick a profile."
+        } else {
+            "Profile: $name"
+        }
     }
 
     private fun saveOrder(tiles: List<Tile>, profile: String = currentProfileKey()) {
@@ -580,6 +591,7 @@ class HomeActivity : Activity() {
         tiles.addAll(other)
 
         lastOrderProfile = currentProfileKey()
+        updateProfileLabel()
         adapter.tiles = tiles
         adapter.notifyDataSetChanged()
 
@@ -840,8 +852,9 @@ class HomeActivity : Activity() {
         const val KEY_ORDER = "tile_order"
         const val KEY_PROFILE = "fire_tv_profile"
         const val KEY_ORDER_MIGRATED = "tile_order_migrated"
-        const val KEY_ORDER_RESET_V3 = "tile_order_reset_v3"
+        const val KEY_ORDER_RESET_V4 = "tile_order_reset_v4"
         const val ACTION_RESET_ORDER = "com.firetv.cleanhome.RESET_ORDER"
+        const val ACTION_RESET_PROFILE_ORDER = "com.firetv.cleanhome.RESET_PROFILE_ORDER"
         const val KEY_NP_PROFILE = "now_playing_profile"
         const val BACKDROP_NAME = "backdrop.jpg"
         const val LONG_PRESS_MS = 600L
@@ -858,7 +871,7 @@ class HomeActivity : Activity() {
          * from the tablet app's Reset button and from OrderResetReceiver.
          */
         fun resetAllOrders(context: Context) {
-            val p = context.getSharedPreferences("clean_home", Context.MODE_PRIVATE)
+            val p = context.getSharedPreferences(ProfileKey.PREFS, Context.MODE_PRIVATE)
             val edit = p.edit()
             for (key in p.all.keys.toList()) {
                 if (key == KEY_ORDER || key.startsWith("$KEY_ORDER:") ||
@@ -869,8 +882,23 @@ class HomeActivity : Activity() {
                     edit.remove(key)
                 }
             }
-            edit.putBoolean(KEY_ORDER_RESET_V3, true)
+            edit.putBoolean(KEY_ORDER_RESET_V4, true)
             edit.apply()
+        }
+
+        /**
+         * Removes the saved order and open apps only for the profile that is open now. Other
+         * profiles keep their own order. Returns the profile name, or "" when it is not known.
+         */
+        fun resetCurrentProfileOrders(context: Context): String {
+            val p = context.getSharedPreferences(ProfileKey.PREFS, Context.MODE_PRIVATE)
+            val profile = ProfileKey.current(context)
+            p.edit()
+                .remove(ProfileKey.orderKey(profile))
+                .remove(ProfileKey.openKey(profile))
+                .remove(KEY_NP_PROFILE)
+                .apply()
+            return profile
         }
     }
 }
