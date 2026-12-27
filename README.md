@@ -135,14 +135,16 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
   Android users; the tablet app turns Clean Home on for every user it can.
 - **Home button:** one press of **Home** returns to Clean Home from any app, including Clean Home
   itself. A dark cover is ready in advance, so a light tap does not show Amazon's home screen.
-  If you hold **Home** for about 2 seconds, Fire TV opens its own side panel (Quick Settings) with
-  **Switch Profile**, Channel Guide, Inputs and other choices. This panel is normal. You can use
-  its choices at once. If the panel stays open and you press no other key, **hold Home for about
-  7 seconds** in total to go back to Amazon's home screen (the escape hatch). Clean Home closes the
-  panel and stays away for 45 seconds. During that time one press of **Home** returns to Clean
-  Home, and Clean Home also returns by itself after 45 seconds. Holding another button, even if it
-  opens a Fire TV panel, must not leave Clean Home. The Profiles tile works the same way, with up
-  to 2 minutes to pick a profile.
+  Hold **Home** for about 2 seconds and Fire TV opens its own side panel (Quick Settings) with
+  **Switch Profile**, Channel Guide, Inputs and other choices. This panel is normal. Clean Home
+  leaves the panel alone, so you can use its choices at once, and the panel stays open until you
+  pick something or press **Back**.
+- **Native home screen (escape hatch):** hold **Back** and **Menu** (the button with three
+  lines) together for about 2 seconds. Clean Home closes and Amazon's home screen shows for 45
+  seconds. Press **Home** once to come back to Clean Home, or Clean Home returns by itself after
+  45 seconds. If you let go of either button before 2 seconds, nothing happens, so short Back and
+  Menu presses work as usual. The Profiles tile works the same way, with up to 2 minutes to pick a
+  profile.
 - **Backdrop photo, for each profile (optional):** choose a photo on the tablet and press
   **Send photo to TV**, or push it with ADB. Each Fire TV profile can have its own photo: type the
   profile name shown at the top of Clean Home (for example `robert`) in the profile name box before
@@ -157,7 +159,7 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
 - **Why it needs a helper:** Fire OS ignores the default-launcher setting, so Clean Home cannot
   replace the launcher the normal way. Instead a small **Home helper** (an Accessibility service)
   watches for Amazon's home screen or the Home button and opens Clean Home at once. Amazon's home
-  screen stays installed. That is why holding Home for 7 seconds still works, and why removing
+  screen stays installed. That is why holding Back + Menu still works, and why removing
   Clean Home puts everything back.
 - **Clean Home has no INTERNET permission.** It never uses the network. The Android cleaner app
   only talks to your TV over your own Wi-Fi.
@@ -556,8 +558,9 @@ updates and others) are shown for information only and are not turned off.
 ## Safety and what does not change
 
 - **No root.** Everything uses the normal ADB debugging that you turn on in Developer Options.
-- **Amazon's home screen stays installed.** Clean Home covers it while installed. Holding Home
-  for 7 seconds, pressing Remove Clean Home, or deleting the app brings Amazon's home screen back.
+- **Amazon's home screen stays installed.** Clean Home covers it while installed. Holding Back and
+  Menu together for about 2 seconds, pressing Remove Clean Home, or deleting the app brings
+  Amazon's home screen back.
 - **Every app and package can be restored.** The safe packages turn back on with Restore all or the
   `pm enable` commands. DNS goes back to its old value. Clean Home uninstalls cleanly.
 - **The Android app:** Kotlin and AndroidX only. No Google Play services, no Firebase, no ads, no
@@ -633,14 +636,14 @@ the ADB commands.
 13. **Backdrop photo:** press **Choose photo**, pick a photo, then press **Send photo to TV**. The
     TV opens Clean Home with the photo showing through the light dark layer. Press **Remove photo
     from TV**; the plain dark background returns.
-14. **Amazon home escape hatch:** hold Home on the remote for about 7 seconds. After about 2
-    seconds Fire TV's side panel opens; keep holding Home (or leave the panel alone) and do not
-    press another key. At about 7 seconds the panel closes and Amazon's home screen shows. A light
-    tap on Home must return to Clean Home, not go native. Press Home once on Amazon's screen to
-    return to Clean Home (or wait 45 seconds). On Amazon's screen, the profile name must stay your
-    name (for example "robert"), not "robert_picker". Open an app and hold a button that is not
-    Home (for example Settings, if your remote has it) for 7 seconds: Clean Home must stay, not go
-    to Amazon's screen.
+14. **Native home screen (escape hatch):** hold **Back** and **Menu** together on the remote for
+    about 2 seconds. Clean Home closes and Amazon's home screen shows for 45 seconds. Press
+    **Home** once on Amazon's screen to return to Clean Home (or wait 45 seconds). A light tap on
+    Home must return to Clean Home, not go native. On Amazon's screen, the profile name must stay
+    your name (for example "robert"), not "robert_picker". Then hold **Home** alone for about 2
+    seconds: Fire TV's side panel opens and stays open. Use it as usual (for example **Switch
+    Profile**), and press **Back** to close it. A short Back or Menu press must still work as
+    usual.
 15. **Profiles:** press the Profiles tile. The Fire TV profile picker page should open (or, if Fire
     OS refuses, the profile button on Amazon's home screen is pressed for you). Pick another
     profile. Clean Home should come back with that profile. Do the same on a Kids profile if the
@@ -691,16 +694,15 @@ the ADB commands.
   order to A–Z for the profile on the TV now** or **Reset app order to A–Z for every profile**,
   then set the order again.
 - The Home helper can be glitchy on some TVs: Amazon's home screen may show briefly while switching
-  apps or profiles, and the grid can lag. The 7-second Home hold depends on Fire OS opening its
-  quick settings side panel (or older settings HUD) while Home is held: when that panel stays open
-  for the rest of the 7 seconds with no other key press, Clean Home closes the panel and goes back
-  to Amazon's home screen. Fire OS handles the Home key itself, so Clean Home cannot see a Home
-  key press. From version 2.11 it counts the panel as a Home hold when Home was pressed in the last
-  6 seconds, or when no other key was pressed in the last 2.5 seconds. A held or pressed other
-  button sends keys first, so its panel does not send you to Amazon's home screen. A Home press
-  within 3 seconds after the escape is ignored, so the release of a long hold does not pull you
-  back. Version 2.11 also fixes the escape: Clean Home no longer comes back in front when the side
-  panel closes, and it uses the system Home action when the direct start fails silently.
+  apps or profiles, and the grid can lag. To reach Amazon's home screen, hold **Back** and **Menu**
+  together for about 2 seconds. Clean Home reads Back and Menu key presses through the Home
+  helper (the Accessibility service). Short presses are never blocked. Fire OS handles the Home
+  key itself, so holding Home (about 2 seconds) opens Fire OS's side panel and Clean Home leaves
+  the panel alone. From version 2.12 Clean Home no longer closes the side panel by itself and no
+  longer uses a long Home hold as the escape. Version 2.11 fixed the pause when Clean Home came
+  back in front, and made sure the escape opens Amazon's home screen even when a direct start
+  fails silently. If a remote has no Menu button, the escape hatch is not available; tell the
+  project and another pair of buttons can be used.
 - Fire TV protects its profile picker page, so the direct start may be refused. The fallback
   presses the profile button on Amazon's home screen; if Amazon's launcher does not give that
   button a "profile" name, pick the profile by hand on Amazon's screen. Kids profiles are separate
@@ -718,7 +720,7 @@ the ADB commands.
   stop it; hold **OK** on other apps to move them.
 - Returning from Amazon's home screen by pressing Home depends on Amazon's launcher sending its
   Home-press broadcast. If a TV does not send it, the launcher window event still brings Clean
-  Home back. A 7-second hold and the Profiles tile are the only ways to stay on Amazon's home
+  Home back. The Back + Menu hold and the Profiles tile are the only ways to stay on Amazon's home
   screen (for 45 seconds and 2 minutes).
 - The Settings tile target (`MainSettingsActivity`) comes from reports for Fire OS 7 and needs a
   check on some TVs.

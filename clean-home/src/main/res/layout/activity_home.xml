@@ -104,7 +104,7 @@
                     android:shadowColor="#CC000000"
                     android:shadowDy="1"
                     android:shadowRadius="4"
-                    android:text="Open apps are first. OK: open. Hold OK on an open app: stop. Hold OK on other apps: move. Hold Home 7 seconds for Amazon’s screen."
+                    android:text="Open apps are first. OK: open. Hold OK on an open app: stop. Hold OK on other apps: move. Hold Back + Menu for Amazon’s screen."
                     android:textColor="@color/text_dim"
                     android:textSize="12sp" />
             </LinearLayout>
