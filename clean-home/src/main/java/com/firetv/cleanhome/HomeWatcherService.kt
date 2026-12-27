@@ -54,6 +54,7 @@ class HomeWatcherService : AccessibilityService() {
     private var pickerSeen = false
     private var pickerFront = false
     private var pickerCandidate: String? = null
+    private var pickerClicked: String? = null
     private var profileClickAttempts = 0
     private var reassertCount = 0
     private val handler = Handler(Looper.getMainLooper())
@@ -133,7 +134,7 @@ class HomeWatcherService : AccessibilityService() {
         override fun run() {
             if (!pickerFront) return
             val label = readPickerFocusLabel()
-            if (label != null) pickerCandidate = label
+            if (label != null && pickerClicked == null) pickerCandidate = label
             handler.postDelayed(this, 350L)
         }
     }
@@ -214,13 +215,16 @@ class HomeWatcherService : AccessibilityService() {
             event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED
         ) {
             if (pkg == PROFILE_PICKER_PKG) {
-                val texts = event.text
-                val label = when {
-                    texts != null && texts.size == 1 -> texts[0]?.toString()
-                    !event.contentDescription.isNullOrBlank() -> event.contentDescription.toString()
-                    else -> null
+                val label = profileLabelFromEvent(event)
+                if (label != null) {
+                    if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                        // A click is the profile the user picked. Keep it over focus changes.
+                        pickerClicked = label
+                        pickerCandidate = label
+                    } else if (pickerClicked == null) {
+                        pickerCandidate = label
+                    }
                 }
-                if (label != null && profileKeyFrom(label) != null) pickerCandidate = label
             }
             return
         }
@@ -229,11 +233,12 @@ class HomeWatcherService : AccessibilityService() {
         val lower = cls.lowercase()
         val now = SystemClock.elapsedRealtime()
 
-        // The picker closed. Store the profile that was highlighted before it closed.
+        // The picker closed. Store the profile that was clicked (or highlighted) before it closed.
         if (pickerFront && pkg != PROFILE_PICKER_PKG) {
             pickerFront = false
             handler.removeCallbacks(pickerPoll)
-            val chosen = pickerCandidate
+            val chosen = pickerClicked ?: pickerCandidate
+            pickerClicked = null
             pickerCandidate = null
             if (chosen != null) recordProfileName(chosen)
         }
@@ -257,6 +262,7 @@ class HomeWatcherService : AccessibilityService() {
             if (!pickerFront) {
                 pickerFront = true
                 pickerCandidate = null
+                pickerClicked = null
                 handler.removeCallbacks(pickerPoll)
                 handler.postDelayed(pickerPoll, 350L)
             }
@@ -503,6 +509,49 @@ class HomeWatcherService : AccessibilityService() {
         return null
     }
 
+    /** Finds a profile name in a node or anywhere under it. */
+    private fun profileLabelInTree(node: AccessibilityNodeInfo, depth: Int): String? {
+        if (depth > 8) return null
+        val own = nodeLabel(node)
+        if (own != null && profileKeyFrom(own) != null) return own
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val hit = profileLabelInTree(child, depth + 1)
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    /** Reads the profile name from a picker click or focus event, including its source view. */
+    private fun profileLabelFromEvent(event: AccessibilityEvent): String? {
+        val texts = event.text
+        if (texts != null) {
+            for (item in texts) {
+                val text = item?.toString() ?: continue
+                if (profileKeyFrom(text) != null) return text
+            }
+        }
+        val desc = event.contentDescription?.toString()
+        if (!desc.isNullOrBlank() && profileKeyFrom(desc) != null) return desc
+        var node = try {
+            event.source
+        } catch (_: Exception) {
+            null
+        }
+        var up = 0
+        while (node != null && up < 4) {
+            val hit = profileLabelInTree(node, 0)
+            if (hit != null) return hit
+            node = try {
+                node.parent
+            } catch (_: Exception) {
+                null
+            }
+            up++
+        }
+        return null
+    }
+
     /** Reads the highlighted profile tile in Fire TV's profile picker. */
     private fun readPickerFocusLabel(): String? {
         return try {
@@ -532,12 +581,7 @@ class HomeWatcherService : AccessibilityService() {
                 if (pkg != AMAZON_LAUNCHER && pkg != KIDS_LAUNCHER) continue
                 val node = findProfileNode(root, 0) ?: continue
                 val label = nodeLabel(node) ?: firstTextInside(node, 0)
-                if (label != null) {
-                    // The profile picker is the reliable source. Use the launcher label only
-                    // until a profile name is known, so the name does not change by surprise.
-                    val current = prefs().getString(KEY_PROFILE, "") ?: ""
-                    if (current.isEmpty()) recordProfileName(label)
-                }
+                if (label != null) recordProfileName(label)
             }
         } catch (_: Exception) {
         }

@@ -101,9 +101,11 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
   separately for each Fire TV profile, so profile B does not show profile A's open apps.
 - **Your own app order, for each profile:** hold **OK** on any normal app for about half a second
   until the hint says "Moving …". Use the arrows to move it, press **OK** to save, or **Back** to
-  cancel. Each Fire TV profile keeps its own order. Clean Home reads the profile you pick in the
-  Fire TV profile picker and stores the order under that name. When the order changes with a new
-  profile, it shows "App order for profile: `<name>`". In version 2.1 all saved orders were cleared
+  cancel. Each Fire TV profile keeps its own order. The Home helper reads the profile name from
+  the Fire TV profile picker and from the profile button on Amazon's home screen, and stores the
+  order under that name. Clean Home watches for a profile change while it is open and reloads the
+  order for the new profile. When the order changes with a new profile, it shows "App order for
+  profile: `<name>`". In version 2.1 all saved orders were cleared
   one time, so every profile started again with the default order: Settings, Profiles, then apps A
   to Z. Newly installed apps go at the end.
 - **Profiles tile:** opens Fire TV's profile picker page. If Fire OS refuses the direct start, the
@@ -627,10 +629,14 @@ the ADB commands.
 - **Vega OS is not supported.** This includes the Fire TV Stick 4K Select (2025), Fire TV Stick
   HD (2026), Fire TV Stick 4K (3rd Gen, 2026) and other Vega OS models. There is no ADB debugging,
   no sideloading and no Android app support there.
-- The Android app is the tested path. The Windows, Mac, Linux, Chromebook and iPhone/iPad steps use
+- The Android app is the tested path.   The Windows, Mac, Linux, Chromebook and iPhone/iPad steps use
   the same ADB commands that the app runs, but those command steps were not tested on every OS and
   device in this update. The iPhone/iPad path needs a third-party App Store ADB app; it is not
   tested by this project.
+- Per-profile app order depends on Fire TV showing the profile name in the accessibility text of
+  the profile picker or the profile button on Amazon's home screen. If a TV shows no profile name
+  there, the profiles share one order. The Android app's "App order for profile: `<name>`" message
+  shows the name Clean Home found.
 - The Home helper can be glitchy on some TVs: Amazon's home screen may show briefly while switching
   apps or profiles, and the grid can lag. The 7-second Home hold depends on Fire OS opening its
   quick settings panel (or older settings HUD) while Home is held: when that panel stays open for

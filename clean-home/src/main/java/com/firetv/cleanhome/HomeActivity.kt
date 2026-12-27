@@ -75,22 +75,29 @@ class HomeActivity : Activity() {
     /** After a short wait, checks if the Fire TV profile changed while Clean Home was away. */
     private val profileRefresh = object : Runnable {
         override fun run() {
-            val key = currentProfileKey()
-            if (key == lastOrderProfile) return
-            val focused = focusedTile()?.id
-            updateOpenApps()
-            refreshTiles(focused)
-            if (key.isNotEmpty()) {
-                Toast.makeText(this@HomeActivity, "App order for profile: $key", Toast.LENGTH_SHORT).show()
-            }
+            checkProfileChanged()
         }
     }
 
     /** Checks every 3 seconds which apps are open and which one is playing sound. */
     private val openAppsTick = object : Runnable {
         override fun run() {
+            checkProfileChanged()
             updateOpenApps()
             handler.postDelayed(this, 3000L)
+        }
+    }
+
+    /** Reloads the app order when the Fire TV profile name changes. */
+    private fun checkProfileChanged() {
+        val key = currentProfileKey()
+        if (key == lastOrderProfile) return
+        if (movingIndex >= 0) return
+        val focused = focusedTile()?.id
+        updateOpenApps()
+        refreshTiles(focused)
+        if (key.isNotEmpty()) {
+            Toast.makeText(this@HomeActivity, "App order for profile: $key", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -153,6 +160,8 @@ class HomeActivity : Activity() {
         handler.post(openAppsTick)
         handler.removeCallbacks(profileRefresh)
         handler.postDelayed(profileRefresh, 500L)
+        handler.postDelayed(profileRefresh, 1600L)
+        handler.postDelayed(profileRefresh, 2800L)
         loadBackdrop()
         // Refresh the tile list: an app may have been installed or removed while away.
         val focusedId = focusedTile()?.id
@@ -413,14 +422,22 @@ class HomeActivity : Activity() {
         return raw.trim().lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
     }
 
-    private fun orderPrefKey(): String {
-        val profile = currentProfileKey()
+    private fun orderPrefKey(profile: String = currentProfileKey()): String {
         return if (profile.isEmpty()) KEY_ORDER else "$KEY_ORDER:$profile"
     }
 
-    private fun savedOrder(): List<String> {
-        val key = orderPrefKey()
+    private fun savedOrder(profile: String = currentProfileKey()): List<String> {
+        val key = orderPrefKey(profile)
         var raw = prefs.getString(key, null)
+        // Keep an order saved under the old profile key shape (for example "s_john").
+        if (raw == null && key.startsWith("$KEY_ORDER:")) {
+            val name = key.removePrefix("$KEY_ORDER:")
+            val alt = prefs.getString("$KEY_ORDER:s_$name", null)
+            if (alt != null) {
+                prefs.edit().putString(key, alt).apply()
+                raw = alt
+            }
+        }
         // Keep the order saved before profiles had separate lists for the first profile seen.
         if (raw == null && key != KEY_ORDER) {
             val legacy = prefs.getString(KEY_ORDER, null)
@@ -436,15 +453,15 @@ class HomeActivity : Activity() {
         return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    private fun saveOrder(tiles: List<Tile>) {
+    private fun saveOrder(tiles: List<Tile>, profile: String = currentProfileKey()) {
         val normal = tiles.filter { !it.isOpen }.map { it.id }.toMutableList()
         val openIds = tiles.filter { it.isOpen }.map { it.id }.toSet()
-        val previous = savedOrder()
+        val previous = savedOrder(profile)
         // Keep the old saved place of open apps, so a stopped app goes back to its place.
         for ((index, id) in previous.withIndex()) {
             if (id in openIds) normal.add(index.coerceAtMost(normal.size), id)
         }
-        prefs.edit().putString(orderPrefKey(), normal.joinToString("\n")).apply()
+        prefs.edit().putString(orderPrefKey(profile), normal.joinToString("\n")).apply()
     }
 
     private fun refreshTiles(focusId: String?) {
@@ -722,6 +739,7 @@ class HomeActivity : Activity() {
         resetHint()
         val target = movedId?.let { id -> adapter.tiles.indexOfFirst { it.id == id } } ?: 0
         focusTileAt(if (target < 0) 0 else target)
+        handler.post { checkProfileChanged() }
     }
 
     private fun resetHint() {
