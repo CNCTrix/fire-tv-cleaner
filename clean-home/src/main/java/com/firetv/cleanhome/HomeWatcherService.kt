@@ -31,7 +31,7 @@ import androidx.core.content.ContextCompat
  * - Hold Home for about 2 seconds: Fire OS opens its own side panel (Quick Settings, or the older
  *   settings HUD) while Home is held. Clean Home leaves the side panel alone, so its choices work
  *   as usual.
- * - Hold Back + Menu together for about 2 seconds: Clean Home goes back to Amazon's home screen
+ * - Hold Back + Menu together for about 5 seconds: Clean Home goes back to Amazon's home screen
  *   for 45 seconds (the escape hatch). One Home press from there returns to Clean Home, and Clean
  *   Home also returns by itself after 45 seconds.
  * - The Profiles tile on Clean Home tries to open Amazon's profile picker directly. If Fire OS
@@ -70,7 +70,7 @@ class HomeWatcherService : AccessibilityService() {
     private var coverAdded = false
     private var coverVisible = false
 
-    /** Runs when Back and Menu are held together for about 2 seconds. */
+    /** Runs when Back and Menu are held together for about 5 seconds. */
     private val comboEscape = Runnable {
         if (!backDown || !menuDown) return@Runnable
         backDown = false
@@ -415,7 +415,7 @@ class HomeWatcherService : AccessibilityService() {
     }
 
     /**
-     * Watches all keys. Back + Menu held together for about 2 seconds opens Amazon's home screen.
+     * Watches all keys. Back + Menu held together for about 5 seconds opens Amazon's home screen.
      * A release of either key cancels the hold. Keys are never consumed here, so Back and Menu
      * still work as usual everywhere.
      */
@@ -952,7 +952,7 @@ class HomeWatcherService : AccessibilityService() {
         private const val HOME_PRESSED_ACTION = "com.amazon.tv.launcher.HOME_PRESSED"
         private const val HOME_PRESSED_ACTION_ALT = "amazon.intent.action.HOME_PRESSED"
         private const val ALARM_REQUEST_CODE = 41
-        private const val COMBO_HOLD_MS = 2000L
+        private const val COMBO_HOLD_MS = 5000L
         private const val ESCAPE_PAUSE_MS = 45_000L
         private const val PROFILE_LOCK_MS = 15_000L
         private const val PICKER_RETURN_WAIT_MS = 2500L

@@ -10,5 +10,5 @@
     <string name="media_listener_label">Clean Home now playing</string>
     <string name="badge_open">OPEN</string>
     <string name="badge_playing">NOW PLAYING</string>
-    <string name="watcher_description">Opens Clean Home when the Amazon home screen appears. Holding Back and Menu together for about 2 seconds shows Amazon’s home screen until Home is pressed again. For the Profiles tile it looks for the Fire TV profile button. It stores no screen content and does not use the internet.</string>
+    <string name="watcher_description">Opens Clean Home when the Amazon home screen appears. Holding Back and Menu together for about 5 seconds shows Amazon’s home screen until Home is pressed again. For the Profiles tile it looks for the Fire TV profile button. It stores no screen content and does not use the internet.</string>
 </resources>

@@ -140,9 +140,9 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
   leaves the panel alone, so you can use its choices at once, and the panel stays open until you
   pick something or press **Back**.
 - **Native home screen (escape hatch):** hold **Back** and **Menu** (the button with three
-  lines) together for about 2 seconds. Clean Home closes and Amazon's home screen shows for 45
+  lines) together for about 5 seconds. Clean Home closes and Amazon's home screen shows for 45
   seconds. Press **Home** once to come back to Clean Home, or Clean Home returns by itself after
-  45 seconds. If you let go of either button before 2 seconds, nothing happens, so short Back and
+  45 seconds. If you let go of either button before 5 seconds, nothing happens, so short Back and
   Menu presses work as usual. The Profiles tile works the same way, with up to 2 minutes to pick a
   profile.
 - **Backdrop photo, for each profile (optional):** choose a photo on the tablet and press
@@ -559,7 +559,7 @@ updates and others) are shown for information only and are not turned off.
 
 - **No root.** Everything uses the normal ADB debugging that you turn on in Developer Options.
 - **Amazon's home screen stays installed.** Clean Home covers it while installed. Holding Back and
-  Menu together for about 2 seconds, pressing Remove Clean Home, or deleting the app brings
+  Menu together for about 5 seconds, pressing Remove Clean Home, or deleting the app brings
   Amazon's home screen back.
 - **Every app and package can be restored.** The safe packages turn back on with Restore all or the
   `pm enable` commands. DNS goes back to its old value. Clean Home uninstalls cleanly.
@@ -637,7 +637,7 @@ the ADB commands.
     TV opens Clean Home with the photo showing through the light dark layer. Press **Remove photo
     from TV**; the plain dark background returns.
 14. **Native home screen (escape hatch):** hold **Back** and **Menu** together on the remote for
-    about 2 seconds. Clean Home closes and Amazon's home screen shows for 45 seconds. Press
+    about 5 seconds. Clean Home closes and Amazon's home screen shows for 45 seconds. Press
     **Home** once on Amazon's screen to return to Clean Home (or wait 45 seconds). A light tap on
     Home must return to Clean Home, not go native. On Amazon's screen, the profile name must stay
     your name (for example "robert"), not "robert_picker". Then hold **Home** alone for about 2
@@ -695,7 +695,7 @@ the ADB commands.
   then set the order again.
 - The Home helper can be glitchy on some TVs: Amazon's home screen may show briefly while switching
   apps or profiles, and the grid can lag. To reach Amazon's home screen, hold **Back** and **Menu**
-  together for about 2 seconds. Clean Home reads Back and Menu key presses through the Home
+  together for about 5 seconds. Clean Home reads Back and Menu key presses through the Home
   helper (the Accessibility service). Short presses are never blocked. Fire OS handles the Home
   key itself, so holding Home (about 2 seconds) opens Fire OS's side panel and Clean Home leaves
   the panel alone. From version 2.12 Clean Home no longer closes the side panel by itself and no
