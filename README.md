@@ -112,7 +112,8 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
   is not known yet (for example right after an update), Clean Home keeps your order in a "not
   known yet" slot. When it first reads the real profile name, it moves that order to the profile.
   Clean Home shows the profile name at the top of the screen and shows "App order for profile:
-  `<name>`" when the profile changes. In version 2.7 the stored profile name, all saved orders
+  `<name>`" when the profile changes. After a profile switch, the focus goes to the top-left app
+  (the first app), so each profile starts at the same place. In version 2.7 the stored profile name, all saved orders
   and all open app lists were cleared one time, so every profile started fresh with the default
   order: Settings, Profiles, then apps A to Z. This removes an old profile name that could make
   the first saved order go under the wrong profile. Newly installed apps go at the end.

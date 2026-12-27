@@ -96,9 +96,9 @@ class HomeActivity : Activity() {
         val key = currentProfileKey()
         if (key == lastOrderProfile) return
         if (movingIndex >= 0) return
-        val focused = focusedTile()?.id
         updateOpenApps()
-        refreshTiles(focused)
+        // A profile switch starts at the top-left app, not at the old profile's focused app.
+        refreshTiles(null)
         if (key.isNotEmpty()) {
             Toast.makeText(this@HomeActivity, "App order for profile: $key", Toast.LENGTH_SHORT).show()
         }
@@ -213,11 +213,11 @@ class HomeActivity : Activity() {
         handler.postDelayed(profileRefresh, 2800L)
         loadBackdrop()
         // Refresh the tile list: an app may have been installed or removed while away.
-        val focusedId = focusedTile()?.id
         val beforeProfile = lastOrderProfile
+        val nowProfile = currentProfileKey()
+        val focusedId = if (nowProfile == beforeProfile) focusedTile()?.id else null
         updateOpenApps()
         refreshTiles(focusedId)
-        val nowProfile = currentProfileKey()
         if (nowProfile.isNotEmpty() && nowProfile != beforeProfile) {
             Toast.makeText(
                 this@HomeActivity,
