@@ -28,10 +28,11 @@ import androidx.core.content.ContextCompat
  * Home button:
  * - One press returns to Clean Home. The Home-press broadcast from Amazon's launcher is used to
  *   cover Amazon's home screen before it draws, so a tap does not show the native screen.
- * - Hold Home for about 7 seconds: Fire OS opens its quick settings panel (or the older settings
- *   HUD) while Home is held. When the panel stays open for the rest of the 7 seconds, Clean Home
- *   goes back to Amazon's home screen. One Home press from there returns to Clean Home, and Clean
- *   Home also returns by itself after 45 seconds.
+ * - Hold Home for about 7 seconds: Fire OS opens its quick settings sidebar (or the older settings
+ *   HUD) while Home is held. The sidebar can be used as usual. When the sidebar stays open and
+ *   no other key is pressed for the rest of the 7 seconds, Clean Home goes back to Amazon's home
+ *   screen. One Home press from there returns to Clean Home, and Clean Home also returns by
+ *   itself after 45 seconds.
  * - The Profiles tile on Clean Home tries to open Amazon's profile picker directly. If Fire OS
  *   refuses, it pauses the helper, opens Amazon's home screen and presses the profile button there.
  *   When the picker closes, Clean Home comes back with the chosen profile.
@@ -47,6 +48,8 @@ class HomeWatcherService : AccessibilityService() {
 
     private var lastRedirectAt = 0L
     private var lastHomePressAt = 0L
+    private var lastOtherKeyAt = 0L
+    private var holdEscapePending = false
     private var panelVisible = false
     private var panelTimerArmed = false
     private var amazonHomeInFront = false
@@ -84,15 +87,34 @@ class HomeWatcherService : AccessibilityService() {
         hideCover()
     }
 
+    /** Opens Amazon's home screen after the sidebar closed. */
     private val startAmazonHome = Runnable {
+        // The sidebar closed and Clean Home came back for a moment. Set the pause again so
+        // Clean Home does not pull the screen back.
+        armEscapePause()
+        holdEscapePending = false
+        var started = false
         val intent = amazonHomeIntent()
         if (intent != null) {
             try {
                 startActivity(intent)
-                return@Runnable
+                started = true
             } catch (_: Exception) {
             }
         }
+        if (!started) dropToNativeHome()
+        // A blocked start gives no error. The HOME action comes from the system, so it opens
+        // Amazon's home screen even when the direct start fails silently.
+        handler.removeCallbacks(escapeHomeFallback)
+        handler.postDelayed(escapeHomeFallback, 700L)
+    }
+
+    /** Last try for Amazon's home screen when a direct start did nothing. */
+    private val escapeHomeFallback = Runnable {
+        if (cleanHomeInFront || !amazonHomeInFront) dropToNativeHome()
+    }
+
+    private fun dropToNativeHome() {
         try {
             performGlobalAction(GLOBAL_ACTION_HOME)
         } catch (_: Exception) {
@@ -139,6 +161,7 @@ class HomeWatcherService : AccessibilityService() {
                 handler.postDelayed(this, left + 50L)
                 return
             }
+            holdEscapePending = false
             clearProfilesPause()
             cancelPanelTimer()
             panelVisible = false
@@ -208,6 +231,7 @@ class HomeWatcherService : AccessibilityService() {
             lastHomePressAt = SystemClock.elapsedRealtime()
             if (profilesPauseActive()) {
                 // Home pressed on Amazon's screen or the profile picker: come back to Clean Home.
+                holdEscapePending = false
                 clearProfilesPause()
                 amazonHomeInFront = false
                 cancelPanelTimer()
@@ -292,6 +316,9 @@ class HomeWatcherService : AccessibilityService() {
             amazonHomeInFront = false
             pickerSeen = false
             handler.removeCallbacks(pauseReturn)
+            // After the 7 second hold, the sidebar closes first and Clean Home is in front for
+            // a moment while Amazon's home screen starts. Keep the pause during that moment.
+            if (holdEscapePending) return
             clearProfilesPause()
             return
         }
@@ -311,6 +338,7 @@ class HomeWatcherService : AccessibilityService() {
             }
             amazonHomeInFront = false
             cleanHomeInFront = false
+            holdEscapePending = false
             hideCover()
             cancelPanelTimer()
             panelVisible = false
@@ -319,20 +347,34 @@ class HomeWatcherService : AccessibilityService() {
         }
 
         // The panel that Fire OS opens when Home is held (Quick Settings or the settings HUD).
-        // Only a recent Home press counts as a hold. A panel opened by another button must not
-        // send the user to Amazon's home screen.
+        // A panel opened by another button must not send the user to Amazon's home screen.
         if (isLongPressPanel(pkg, lower)) {
-            amazonHomeInFront = false
-            hideCover()
-            val homeHold = now - lastHomePressAt in 0..6000L
+            if (profilesPauseActive()) {
+                // The helper is already paused (Profiles tile or 7 second escape). Leave the
+                // panel and the pause timer alone.
+                cancelPanelTimer()
+                panelVisible = false
+                return
+            }
+            // Fire OS handles the Home key itself, so the Home-press broadcast does not always
+            // arrive. A hold of any other button sends key presses first, so a panel with no
+            // recent key press came from a Home hold.
+            val homeBroadcast = lastHomePressAt != 0L && now - lastHomePressAt in 0..6000L
+            val otherKeyRecent = lastOtherKeyAt != 0L && now - lastOtherKeyAt < 2500L
+            val homeHold = homeBroadcast || !otherKeyRecent
             if (!homeHold) {
                 cancelPanelTimer()
                 panelVisible = false
                 return
             }
+            amazonHomeInFront = false
+            hideCover()
             if (!panelVisible) {
                 panelVisible = true
-                val remaining = (HOLD_ESCAPE_MS - (now - lastHomePressAt)).coerceAtLeast(1200L)
+                // The sidebar opens about 2 seconds after the Home press. When Fire OS sent no
+                // Home-press broadcast, count the press as 2 seconds before the sidebar.
+                val pressStart = if (homeBroadcast) lastHomePressAt else now - 2000L
+                val remaining = (HOLD_ESCAPE_MS - (now - pressStart)).coerceAtLeast(1200L)
                 cancelPanelTimer()
                 panelTimerArmed = true
                 handler.postDelayed(holdEscape, remaining)
@@ -348,6 +390,7 @@ class HomeWatcherService : AccessibilityService() {
         if (!isLauncher) {
             cleanHomeInFront = false
             amazonHomeInFront = false
+            holdEscapePending = false
             handler.removeCallbacks(pauseReturn)
             handler.removeCallbacks(clickProfile)
             if (coverVisible) hideCoverSoon()
@@ -371,6 +414,7 @@ class HomeWatcherService : AccessibilityService() {
 
         amazonHomeInFront = true
         cleanHomeInFront = false
+        holdEscapePending = false
 
         // The profile picker just closed and Amazon's home came back. Return to Clean Home.
         if (pickerSeen && profilesPauseActive()) {
@@ -419,7 +463,11 @@ class HomeWatcherService : AccessibilityService() {
         if (event == null) return false
         if (event.action != KeyEvent.ACTION_DOWN) return false
         if (event.keyCode == KeyEvent.KEYCODE_HOME) return false
-        if (panelVisible) cancelPanelTimer()
+        lastOtherKeyAt = SystemClock.elapsedRealtime()
+        if (panelVisible) {
+            cancelPanelTimer()
+            panelVisible = false
+        }
         return false
     }
 
@@ -436,13 +484,10 @@ class HomeWatcherService : AccessibilityService() {
     /** Stops the helper and shows Amazon's home screen, e.g. after Home is held for 7 seconds. */
     private fun escapeToAmazonHome() {
         hideCover()
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        prefs.edit()
-            .putLong(KEY_PAUSE_UNTIL, System.currentTimeMillis() + ESCAPE_PAUSE_MS)
-            .putLong(KEY_IGNORE_HOME, System.currentTimeMillis() + 2000L)
-            .putBoolean(KEY_AUTO_CLICK, false)
-            .apply()
+        armEscapePause()
+        holdEscapePending = true
         try {
+            // Close the sidebar first. Back does not reach Clean Home while the sidebar is open.
             performGlobalAction(GLOBAL_ACTION_BACK)
         } catch (_: Exception) {
         }
@@ -456,6 +501,15 @@ class HomeWatcherService : AccessibilityService() {
             ).show()
         } catch (_: Exception) {
         }
+    }
+
+    /** Keeps Clean Home away for 45 seconds and ignores the Home key release of the hold. */
+    private fun armEscapePause() {
+        prefs().edit()
+            .putLong(KEY_PAUSE_UNTIL, System.currentTimeMillis() + ESCAPE_PAUSE_MS)
+            .putLong(KEY_IGNORE_HOME, System.currentTimeMillis() + ESCAPE_IGNORE_HOME_MS)
+            .putBoolean(KEY_AUTO_CLICK, false)
+            .apply()
     }
 
     private fun prefs() = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -943,6 +997,7 @@ class HomeWatcherService : AccessibilityService() {
         private const val ALARM_REQUEST_CODE = 41
         private const val HOLD_ESCAPE_MS = 7000L
         private const val ESCAPE_PAUSE_MS = 45_000L
+        private const val ESCAPE_IGNORE_HOME_MS = 3000L
         private const val PROFILE_LOCK_MS = 15_000L
         private const val PICKER_RETURN_WAIT_MS = 2500L
         private const val COVER_MAX_MS = 1800L
