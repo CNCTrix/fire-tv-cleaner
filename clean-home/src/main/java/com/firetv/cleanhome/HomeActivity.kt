@@ -195,6 +195,7 @@ class HomeActivity : Activity() {
         } catch (_: Exception) {
         }
 
+        ProfileKey.upgradeIfNeeded(this)
         resetOrdersIfNecessary()
         updateOpenApps()
         refreshTiles(null)
@@ -666,14 +667,21 @@ class HomeActivity : Activity() {
             .putBoolean(KEY_AUTO_CLICK, true)
             .apply()
 
-        // First try Amazon's own profile picker screen by name.
+        // First try Amazon's own profile picker screen by name. Skip this step while the profile
+        // name is not known yet, so Amazon's home screen is shown first and Clean Home can read
+        // the current profile name before the picker changes it.
+        val known = ProfileKey.current(this).isNotEmpty()
         val picker = Intent("com.amazon.tv.action.LAUNCH_PROFILE_PICKER")
             .setComponent(ComponentName("com.amazon.ftv.profilepicker", "com.amazon.ftv.profilepicker.ui.PickerActivity"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val opened = try {
-            startActivity(picker)
-            true
-        } catch (_: Exception) {
+        val opened = if (known) {
+            try {
+                startActivity(picker)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        } else {
             false
         }
         if (opened) {

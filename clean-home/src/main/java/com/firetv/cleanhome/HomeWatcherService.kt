@@ -57,6 +57,7 @@ class HomeWatcherService : AccessibilityService() {
     private var pickerClicked: String? = null
     private var pickerClosedWithChoice = false
     private var pickerReturnStart = 0L
+    private var pickerBeforeProfile = ""
     private var profileClickAttempts = 0
     private var reassertCount = 0
     private val handler = Handler(Looper.getMainLooper())
@@ -101,19 +102,32 @@ class HomeWatcherService : AccessibilityService() {
     /**
      * After the picker closes without a captured choice, stays on Amazon's home screen for a
      * short time to read the new profile name from the profile button, then returns to Clean Home.
+     * It waits for the profile button to change, so the old name is not saved for the new profile.
      */
     private val returnFromPicker: Runnable = object : Runnable {
         override fun run() {
             if (!profilesPauseActive()) return
-            captureProfileFromLauncherOnce()
+            val label = readLauncherProfileLabel()
+            val key = profileKeyFrom(label)
+            val before = ProfileKey.normalize(pickerBeforeProfile)
+            if (key != null && key != before) {
+                recordProfileName(label, true)
+                finishPickerReturn()
+                return
+            }
             if (SystemClock.elapsedRealtime() - pickerReturnStart >= PICKER_RETURN_WAIT_MS) {
-                clearProfilesPause()
-                amazonHomeInFront = false
-                redirect(false)
+                if (key != null && before.isNotEmpty()) recordProfileName(label)
+                finishPickerReturn()
                 return
             }
             handler.postDelayed(this, 250L)
         }
+    }
+
+    private fun finishPickerReturn() {
+        clearProfilesPause()
+        amazonHomeInFront = false
+        redirect(false)
     }
 
     /** Brings Clean Home back when a Profiles pause or the 7 second hold runs out. */
@@ -210,6 +224,7 @@ class HomeWatcherService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         running = this
+        ProfileKey.upgradeIfNeeded(this)
         try {
             val filter = IntentFilter().apply {
                 addAction(HOME_PRESSED_ACTION)
@@ -289,6 +304,7 @@ class HomeWatcherService : AccessibilityService() {
                 pickerCandidate = null
                 pickerClicked = null
                 pickerClosedWithChoice = false
+                pickerBeforeProfile = prefs().getString(KEY_PROFILE, "") ?: ""
                 handler.removeCallbacks(pickerPoll)
                 handler.removeCallbacks(returnFromPicker)
                 handler.postDelayed(pickerPoll, 350L)
@@ -349,13 +365,6 @@ class HomeWatcherService : AccessibilityService() {
         amazonHomeInFront = true
         cleanHomeInFront = false
 
-        // Read the profile name shown on Amazon's home screen, if it has one.
-        captureProfileFromLauncherOnce()
-        handler.removeCallbacks(captureRetry)
-        handler.postDelayed(captureRetry, 400L)
-        handler.postDelayed(captureRetry, 1100L)
-        handler.postDelayed(captureRetry, 2000L)
-
         // The profile picker just closed and Amazon's home came back. Return to Clean Home.
         if (pickerSeen && profilesPauseActive()) {
             pickerSeen = false
@@ -366,11 +375,19 @@ class HomeWatcherService : AccessibilityService() {
                 return
             }
             // The choice was not captured. Wait a moment and read the profile button instead.
+            handler.removeCallbacks(captureRetry)
             handler.removeCallbacks(returnFromPicker)
             pickerReturnStart = SystemClock.elapsedRealtime()
             handler.postDelayed(returnFromPicker, 350L)
             return
         }
+
+        // Read the profile name shown on Amazon's home screen, if it has one.
+        captureProfileFromLauncherOnce()
+        handler.removeCallbacks(captureRetry)
+        handler.postDelayed(captureRetry, 400L)
+        handler.postDelayed(captureRetry, 1100L)
+        handler.postDelayed(captureRetry, 2000L)
 
         // The Profiles tile (or the 7 second hold) asked to stay on Amazon's screen for a short
         // time. When that time runs out, Clean Home comes back by itself.
@@ -514,7 +531,9 @@ class HomeWatcherService : AccessibilityService() {
         val wrappers = setOf(
             "profile", "profiles", "switch", "current", "selected", "active",
             "account", "accounts", "for", "of", "picture", "image", "photo",
-            "icon", "avatar", "s"
+            "icon", "avatar", "s", "to", "the", "a", "an", "and", "as", "by",
+            "my", "your", "user", "users", "watch", "watching", "who", "who's",
+            "whos", "amazon", "continue", "name"
         )
         val tokens = compact.split(" ").filter { it.isNotEmpty() }
         val kept = tokens.filter { it !in wrappers }
@@ -549,6 +568,8 @@ class HomeWatcherService : AccessibilityService() {
         val lockUntil = p.getLong(KEY_PROFILE_LOCK_UNTIL, 0L)
         if (current.isNotEmpty() && System.currentTimeMillis() < lockUntil) return
         if (current == name) return
+        // First real name after an unknown profile: keep the orders made before the name was known.
+        if (current.isEmpty()) ProfileKey.migrateDefault(p, name)
         p.edit().putString(KEY_PROFILE, name).apply()
     }
 
@@ -638,15 +659,23 @@ class HomeWatcherService : AccessibilityService() {
 
     /** Reads the profile button on Amazon's home screen to learn which Fire TV profile is active. */
     private fun captureProfileFromLauncherOnce() {
-        try {
+        val label = readLauncherProfileLabel() ?: return
+        recordProfileName(label)
+    }
+
+    /** Returns the profile name on Amazon's home screen, or null when it is not there yet. */
+    private fun readLauncherProfileLabel(): String? {
+        return try {
             for (w in windows) {
                 val root = w.root ?: continue
                 val pkg = root.packageName?.toString() ?: continue
                 if (pkg != AMAZON_LAUNCHER && pkg != KIDS_LAUNCHER) continue
                 val label = findProfileLabel(root, 0) ?: continue
-                recordProfileName(label)
+                return label
             }
+            null
         } catch (_: Exception) {
+            null
         }
     }
 
@@ -908,7 +937,7 @@ class HomeWatcherService : AccessibilityService() {
         private const val HOLD_ESCAPE_MS = 7000L
         private const val ESCAPE_PAUSE_MS = 45_000L
         private const val PROFILE_LOCK_MS = 15_000L
-        private const val PICKER_RETURN_WAIT_MS = 1500L
+        private const val PICKER_RETURN_WAIT_MS = 2500L
         private const val COVER_MAX_MS = 1800L
         private const val COVER_COLOR = 0xFF0E1319.toInt()
     }

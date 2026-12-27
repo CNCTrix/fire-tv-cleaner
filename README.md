@@ -107,16 +107,20 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
   shared list between profiles, so profile B can never load or overwrite profile A's order. The
   Home helper reads the profile name from the Fire TV profile picker. The name you pick in the
   picker wins for 15 seconds, so the old name on Amazon's home screen cannot replace it. If the
-  picker choice was not read, Clean Home waits a moment on Amazon's home screen and reads the
-  profile button there. Clean Home shows the profile name at the top of the screen and shows "App
-  order for profile: `<name>`" when the profile changes. In version 2.6 all saved orders and open
-  app lists were cleared one time again, so every profile started with the default order:
-  Settings, Profiles, then apps A to Z. Newly installed apps go at the end.
+  picker choice was not read, Clean Home waits up to 2.5 seconds on Amazon's home screen and reads
+  the profile button there, and only accepts the new name after it changes. When the profile name
+  is not known yet (for example right after an update), Clean Home keeps your order in a "not
+  known yet" slot. When it first reads the real profile name, it moves that order to the profile.
+  Clean Home shows the profile name at the top of the screen and shows "App order for profile:
+  `<name>`" when the profile changes. In version 2.7 the stored profile name, all saved orders
+  and all open app lists were cleared one time, so every profile started fresh with the default
+  order: Settings, Profiles, then apps A to Z. This removes an old profile name that could make
+  the first saved order go under the wrong profile. Newly installed apps go at the end.
 - **Reset app order to A–Z for every profile:** in the tablet app, press **Reset app order to A–Z
   for every profile**. It removes the saved order and the open apps lists for all Fire TV profiles,
   so every profile shows Settings, Profiles, then apps A to Z again. This works even when Clean
   Home is not open. Clean Home also resets all profiles one time by itself when it updates to
-  version 2.6.
+  version 2.7.
 - **Reset the order for one profile:** open the Fire TV profile you want on the TV, then press
   **Reset app order to A–Z for the profile on the TV now** in the tablet app. Only that profile
   goes back to Settings, Profiles, then apps A to Z. Its open apps list is cleared too. Other
@@ -626,9 +630,10 @@ the ADB commands.
     place and press OK to save. Press the Profiles tile and pick profile B. Clean Home should show
     "App order for profile: …" with a different name, and the name at the top must change to
     profile B's name. Profile B shows A to Z. Move a different app in profile B. Switch back to
-    profile A: the name at the top must show profile A again, and its order must be the same as
+    profile A: the name at the top must show     profile A again, and its order must be the same as
     before. Do the same with the third profile. Each profile must keep its own order after a full
-    trip through all three profiles and back to the first one.
+    trip through all three profiles and back to the first one. Do this one more time starting in
+    the profile where you make the first change, to check that the first order also stays.
 17. **Open apps:** open Netflix, press Home, then open Hulu, press Home, and do the same with two
     or three more apps (for example HBO Max, YouTube, Stremio). Each app you left with Home must
     move to the front of the grid (top row, newest first) with an **OPEN** badge under its name.
