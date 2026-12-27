@@ -116,7 +116,10 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
   (the first app), so each profile starts at the same place. In version 2.7 the stored profile name, all saved orders
   and all open app lists were cleared one time, so every profile started fresh with the default
   order: Settings, Profiles, then apps A to Z. This removes an old profile name that could make
-  the first saved order go under the wrong profile. Newly installed apps go at the end.
+  the first saved order go under the wrong profile. Clean Home removes label words such as
+  "profile" and "picker" from the name it reads, so "Robert profile picker" becomes "robert".
+  Version 2.9 repairs a saved name that ended in "_picker" and keeps that profile's order. Newly
+  installed apps go at the end.
 - **Reset app order to A–Z for every profile:** in the tablet app, press **Reset app order to A–Z
   for every profile**. It removes the saved order and the open apps lists for all Fire TV profiles,
   so every profile shows Settings, Profiles, then apps A to Z again. This works even when Clean
@@ -132,9 +135,11 @@ Clean Home is the part that turns your Fire TV or Fire TV Stick into a clean lay
   Android users; the tablet app turns Clean Home on for every user it can.
 - **Home button:** one press of **Home** returns to Clean Home from any app, including Clean Home
   itself. A dark cover is ready in advance, so a light tap does not show Amazon's home screen.
-  **Hold Home for about 7 seconds** to go back to Amazon's home screen (the escape hatch). Press
-  **Home** once to come back to Clean Home, or Clean Home returns by itself after 45 seconds. The
-  Profiles tile works the same way, with up to 2 minutes to pick a profile.
+  **Hold Home for about 7 seconds** to go back to Amazon's home screen (the escape hatch). Only a
+  held **Home** button does this. Holding another button, even if it opens a Fire TV panel, must
+  not leave Clean Home (fixed in version 2.9). Press **Home** once to come back to Clean Home, or
+  Clean Home returns by itself after 45 seconds. The Profiles tile works the same way, with up to
+  2 minutes to pick a profile.
 - **Backdrop photo (optional):** choose a photo on the tablet and press **Send photo to TV**, or
   push it with ADB. It goes only to the TV's app folder
   (`/sdcard/Android/data/com.firetv.cleanhome/files/backdrop.jpg`). Clean Home shows it behind the
@@ -621,7 +626,10 @@ the ADB commands.
     from TV**; the plain dark background returns.
 14. **Amazon home escape hatch:** hold Home on the remote for about 7 seconds. Amazon's home screen
     shows. A light tap on Home must return to Clean Home, not go native. Press Home once on
-    Amazon's screen to return to Clean Home (or wait 45 seconds).
+    Amazon's screen to return to Clean Home (or wait 45 seconds). On Amazon's screen, the profile
+    name must stay your name (for example "robert"), not "robert_picker". Open an app and hold a
+    button that is not Home (for example Settings, if your remote has it) for 7 seconds: Clean Home
+    must stay, not go to Amazon's screen.
 15. **Profiles:** press the Profiles tile. The Fire TV profile picker page should open (or, if Fire
     OS refuses, the profile button on Amazon's home screen is pressed for you). Pick another
     profile. Clean Home should come back with that profile. Do the same on a Kids profile if the
@@ -674,8 +682,9 @@ the ADB commands.
 - The Home helper can be glitchy on some TVs: Amazon's home screen may show briefly while switching
   apps or profiles, and the grid can lag. The 7-second Home hold depends on Fire OS opening its
   quick settings panel (or older settings HUD) while Home is held: when that panel stays open for
-  the rest of the 7 seconds, Clean Home goes back to Amazon's home screen. On some builds the
-  remote's Settings button opens the same panel.
+  the rest of the 7 seconds, Clean Home goes back to Amazon's home screen. From version 2.9 the
+  panel counts only when Home was pressed in the last 6 seconds, so a panel opened by another
+  button does not send you to Amazon's home screen.
 - Fire TV protects its profile picker page, so the direct start may be refused. The fallback
   presses the profile button on Amazon's home screen; if Amazon's launcher does not give that
   button a "profile" name, pick the profile by hand on Amazon's screen. Kids profiles are separate

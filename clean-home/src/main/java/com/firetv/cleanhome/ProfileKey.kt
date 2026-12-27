@@ -19,6 +19,7 @@ object ProfileKey {
     const val KEY_MIGRATED_ORDER = "tile_order_migrated"
     const val DEFAULT = "default"
     const val KEY_UPGRADE_V5 = "profile_clear_v5"
+    const val KEY_UPGRADE_V6 = "profile_fix_picker_v6"
 
     /** Simple key from a profile name. Letters and numbers stay, everything else becomes "_". */
     fun normalize(raw: String?): String {
@@ -52,26 +53,59 @@ object ProfileKey {
      * at A to Z. After that, edits made before the profile name is known are kept in the
      * "default" list and moved to the real profile name when Clean Home first reads it.
      */
+
     @Synchronized
     fun upgradeIfNeeded(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (p.getBoolean(KEY_UPGRADE_V5, false)) return
-        val edit = p.edit()
-        for (key in p.all.keys.toList()) {
-            if (key == KEY_PROFILE ||
-                key == KEY_PROFILE_LOCK_UNTIL ||
-                key == KEY_NP_PROFILE ||
-                key == KEY_MIGRATED_ORDER ||
-                key == KEY_ORDER ||
-                key.startsWith("$KEY_ORDER:") ||
-                key == KEY_OPEN_APPS ||
-                key.startsWith("$KEY_OPEN_APPS:")
-            ) {
-                edit.remove(key)
+        if (!p.getBoolean(KEY_UPGRADE_V5, false)) {
+            val edit = p.edit()
+            for (key in p.all.keys.toList()) {
+                if (key == KEY_PROFILE ||
+                    key == KEY_PROFILE_LOCK_UNTIL ||
+                    key == KEY_NP_PROFILE ||
+                    key == KEY_MIGRATED_ORDER ||
+                    key == KEY_ORDER ||
+                    key.startsWith("$KEY_ORDER:") ||
+                    key == KEY_OPEN_APPS ||
+                    key.startsWith("$KEY_OPEN_APPS:")
+                ) {
+                    edit.remove(key)
+                }
             }
+            edit.putBoolean(KEY_UPGRADE_V5, true)
+            edit.putBoolean("tile_order_reset_v4", true)
+            edit.apply()
         }
-        edit.putBoolean(KEY_UPGRADE_V5, true)
-        edit.putBoolean("tile_order_reset_v4", true)
+        if (!p.getBoolean(KEY_UPGRADE_V6, false)) {
+            fixPickerName(p)
+            p.edit().putBoolean(KEY_UPGRADE_V6, true).apply()
+        }
+    }
+
+    /**
+     * Version 2.8 could save a launcher label like "Robert profile picker" as
+     * "robert_picker". That is the same profile as "robert". Move its saved data to the real
+     * name and remove the wrong key.
+     */
+    private fun fixPickerName(p: SharedPreferences) {
+        val key = normalize(p.getString(KEY_PROFILE, "") ?: "")
+        if (!key.endsWith("_picker")) return
+        val base = key.removeSuffix("_picker").trim('_')
+        if (base.isEmpty()) return
+        val edit = p.edit()
+        val badOrder = p.getString(orderKey(key), null)
+        val baseOrder = p.getString(orderKey(base), null)
+        if (baseOrder.isNullOrEmpty() && !badOrder.isNullOrEmpty()) {
+            edit.putString(orderKey(base), badOrder)
+        }
+        val badOpen = p.getString(openKey(key), null)
+        val baseOpen = p.getString(openKey(base), null)
+        if (baseOpen.isNullOrEmpty() && !badOpen.isNullOrEmpty()) {
+            edit.putString(openKey(base), badOpen)
+        }
+        edit.remove(orderKey(key))
+        edit.remove(openKey(key))
+        edit.putString(KEY_PROFILE, base)
         edit.apply()
     }
 

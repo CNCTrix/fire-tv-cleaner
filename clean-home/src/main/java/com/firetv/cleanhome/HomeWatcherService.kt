@@ -319,13 +319,20 @@ class HomeWatcherService : AccessibilityService() {
         }
 
         // The panel that Fire OS opens when Home is held (Quick Settings or the settings HUD).
+        // Only a recent Home press counts as a hold. A panel opened by another button must not
+        // send the user to Amazon's home screen.
         if (isLongPressPanel(pkg, lower)) {
             amazonHomeInFront = false
             hideCover()
+            val homeHold = now - lastHomePressAt in 0..6000L
+            if (!homeHold) {
+                cancelPanelTimer()
+                panelVisible = false
+                return
+            }
             if (!panelVisible) {
                 panelVisible = true
-                val base = if (now - lastHomePressAt in 0..4000) lastHomePressAt else now
-                val remaining = (HOLD_ESCAPE_MS - (now - base)).coerceAtLeast(1200L)
+                val remaining = (HOLD_ESCAPE_MS - (now - lastHomePressAt)).coerceAtLeast(1200L)
                 cancelPanelTimer()
                 panelTimerArmed = true
                 handler.postDelayed(holdEscape, remaining)
@@ -533,7 +540,7 @@ class HomeWatcherService : AccessibilityService() {
             "account", "accounts", "for", "of", "picture", "image", "photo",
             "icon", "avatar", "s", "to", "the", "a", "an", "and", "as", "by",
             "my", "your", "user", "users", "watch", "watching", "who", "who's",
-            "whos", "amazon", "continue", "name"
+            "whos", "amazon", "continue", "name", "picker", "switcher"
         )
         val tokens = compact.split(" ").filter { it.isNotEmpty() }
         val kept = tokens.filter { it !in wrappers }
